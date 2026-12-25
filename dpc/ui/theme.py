@@ -1,49 +1,61 @@
 """The one place the dashboard's visual values live.
 
-Flat technical-dashboard style (docs/dashboard-visual-design.md): one neutral
-surface, 1 px hairlines to separate things, one accent for the primary action,
-and the signal colours kept for traces only. A panel never invents a colour or
-a size; it takes it from here.
+Dark technical-dashboard style (docs/dashboard-visual-design.md): a near-black
+window, panels one step lighter, 1 px hairlines to separate things, a light
+ink fill for the one primary action, and the signal colours kept for traces
+only. A panel never invents a colour or a size; it takes it from here.
 """
 
 # Surface and lines
-SURFACE = "#ffffff"
-"""Page, cards, plots and the mechanism canvas: one surface."""
-SURFACE_ALT = "#f4f5f7"
-"""Hover and the inactive track of a segmented control. Never a panel."""
-BORDER = "#e3e5ea"
-"""Hairline between and around cards."""
-BORDER_STRONG = "#b9bdc7"
+BG = "#0f1115"
+"""The window, and the gaps between panels."""
+PANEL = "#161a20"
+"""Panels, plots and the mechanism canvas."""
+PANEL_2 = "#1c2128"
+"""Panel headers, inputs, buttons, the track of a segmented control."""
+HOVER = "#242a33"
+"""A control under the pointer."""
+SURFACE = PANEL
+SURFACE_ALT = PANEL_2
+"""Older names for PANEL and PANEL_2, kept so callers keep working."""
+BORDER = "#262c35"
+"""Hairline between and around panels."""
+BORDER_STRONG = "#3a414d"
 """Edge of anything you can click or type in."""
-GRID = "#e8eaee"
+FOCUS = "#6b7482"
+GRID = "#222730"
 
 # Ink
-TEXT = "#16181d"
-TEXT_2 = "#454a56"
-TEXT_3 = "#6b7080"
+TEXT = "#e6e8eb"
+TEXT_2 = "#a9b0bb"
+TEXT_3 = "#828a97"
 
-ACCENT = "#1d2433"
-ACCENT_HOVER = "#0e131c"
-"""Ink: Run, the active chip, focus, the scrub thumb. A dark neutral rather
-than a brand hue, so no chrome can be mistaken for one of the signal colours."""
+ACCENT = TEXT
+ACCENT_HOVER = "#ffffff"
+ON_ACCENT = BG
+"""Light ink: Run, the active chip, a ticked box, the scrub thumb, with dark
+text on it. A neutral rather than a brand hue, so no chrome can be mistaken
+for one of the signal colours."""
 
-MODIFIED = "#9a6700"
+MODIFIED = "#d9a441"
 """Amber: a value moved off its default, and the "falling behind" status."""
 
 # Signals (traces only)
-TH1 = "#2a78d6"
-TH2 = "#b4531f"
-X_TRUE = "#12795a"
-X_COUNT = "#a35400"
-A_CMD = "#b03a67"
-A_DEL = "#008300"
-TAU = "#4a3aa7"
-LIMIT = "#a82b3f"
+TH1 = "#5aa9ff"
+TH2 = "#ff9f4a"
+X_TRUE = "#4cc38a"
+X_COUNT = "#e0b341"
+A_CMD = "#ff7aa2"
+A_DEL = "#7fd6c2"
+TAU = "#b9a4ff"
+LIMIT = "#ff5d6c"
 """A threshold, never data."""
+EST_ALPHA = 178
+"""An estimate is its signal's hue, dashed, at 70%."""
 
-CART_FILL = "#2c2f36"
-CART_EDGE = "#454b57"
-RAIL = "#3b414c"
+CART_FILL = PANEL_2
+CART_EDGE = "#c9ced6"
+RAIL = "#626b7a"
 
 # Type
 #
@@ -142,7 +154,7 @@ CART_ASPECT = 0.42
 CART_RADIUS = 4
 CART_EDGE_W = 1.5
 TIP_R = 4
-TRAIL_ALPHA = 74
+TRAIL_ALPHA = 100
 GHOST_ALPHA = 166
 
 
@@ -156,14 +168,19 @@ def stylesheet() -> str:
         font-family: "{sans}";
         font-size: {SIZE_LABEL}px;
     }}
-    QMainWindow, QWidget#root {{ background: {SURFACE}; }}
+    QMainWindow, QWidget#root {{ background: {BG}; }}
     QFrame#card {{
-        background: {SURFACE};
+        background: {PANEL};
         border: 1px solid {BORDER};
         border-radius: {RADIUS}px;
     }}
     QLabel#title {{ font-size: {SIZE_TITLE}px; font-weight: 600; }}
-    QLabel#panelTitle, QLabel#sectionTitle {{
+    QLabel#panelTitle {{
+        color: {TEXT_2};
+        font-size: {SIZE_LABEL}px;
+        font-weight: 600;
+    }}
+    QLabel#sectionTitle {{
         color: {TEXT};
         font-size: {SIZE_LABEL}px;
         font-weight: 600;
@@ -176,36 +193,46 @@ def stylesheet() -> str:
         padding: 2px {8 + ARROW_W}px 2px 8px;
     }}
     QLabel#unit, QLabel#baseline, QLabel#headUnit {{
-        color: {TEXT_2};
+        color: {TEXT_3};
         font-family: "{mono}";
         font-size: {SIZE_LABEL - 1}px;
     }}
     QLabel#note {{ color: {TEXT_2}; font-size: {SIZE_LABEL - 1}px; }}
 
     QPushButton {{
-        background: {SURFACE};
+        background: {PANEL_2};
         border: 1px solid {BORDER_STRONG};
         border-radius: {RADIUS_CTRL}px;
         padding: 4px 12px;
-        color: {TEXT_2};
+        color: {TEXT};
     }}
-    QPushButton:hover {{ background: {SURFACE_ALT}; }}
-    QPushButton:checked {{ border-color: {ACCENT}; color: {TEXT}; }}
-    QPushButton:disabled {{ color: {BORDER_STRONG}; border-color: {BORDER}; }}
+    QPushButton:hover {{ background: {HOVER}; }}
+    QPushButton:focus {{ border-color: {FOCUS}; }}
+    QPushButton:checked {{ background: {HOVER}; border-color: {FOCUS}; }}
+    QPushButton:disabled {{ color: {TEXT_3}; border-color: {BORDER}; }}
     QPushButton#primary {{
-        background: {ACCENT}; border-color: {ACCENT}; color: #ffffff;
+        background: {ACCENT}; border-color: {ACCENT}; color: {ON_ACCENT};
         font-weight: 600; padding: 4px 18px;
     }}
     QPushButton#primary:hover {{ background: {ACCENT_HOVER}; }}
+    QPushButton#primary:disabled {{
+        background: {PANEL_2}; border-color: {BORDER}; color: {TEXT_3};
+    }}
 
-    QComboBox, QDoubleSpinBox {{
-        background: {SURFACE};
+    QComboBox, QDoubleSpinBox, QSpinBox, QLineEdit {{
+        background: {PANEL_2};
         border: 1px solid {BORDER_STRONG};
         border-radius: {RADIUS_CTRL}px;
         padding: 3px 8px;
         selection-background-color: {ACCENT};
+        selection-color: {ON_ACCENT};
     }}
-    QComboBox:focus, QDoubleSpinBox:focus {{ border-color: {ACCENT}; }}
+    QComboBox:hover, QDoubleSpinBox:hover, QSpinBox:hover, QLineEdit:hover {{
+        background: {HOVER};
+    }}
+    QComboBox:focus, QDoubleSpinBox:focus, QSpinBox:focus, QLineEdit:focus {{
+        border-color: {FOCUS};
+    }}
     QDoubleSpinBox {{
         font-family: "{mono}";
         font-size: {SIZE_VALUE}px;
@@ -216,24 +243,58 @@ def stylesheet() -> str:
     }}
     QComboBox::drop-down {{ border: none; width: {ARROW_W + 6}px; }}
     QComboBox::down-arrow {{ image: none; width: 0px; height: 0px; }}
-    QComboBox QAbstractItemView {{
-        background: {SURFACE};
+    QAbstractItemView {{
+        background: {PANEL_2};
         border: 1px solid {BORDER_STRONG};
-        selection-background-color: {ACCENT};
+        outline: none;
+        selection-background-color: {HOVER};
+        selection-color: {TEXT};
     }}
     QToolTip {{
-        background: {TEXT}; color: #ffffff; border: none; padding: 4px 6px;
+        background: {PANEL_2}; color: {TEXT};
+        border: 1px solid {BORDER_STRONG}; padding: 4px 6px;
+    }}
+
+    QTabWidget::pane {{ border: none; background: {PANEL}; }}
+    QTabBar {{ qproperty-drawBase: 0; }}
+    QTabBar::tab {{
+        background: transparent;
+        color: {TEXT_2};
+        padding: 6px 12px;
+        border: none;
+        border-bottom: 2px solid transparent;
+    }}
+    QTabBar::tab:hover {{ color: {TEXT}; }}
+    QTabBar::tab:selected {{ color: {TEXT}; border-bottom-color: {ACCENT}; }}
+
+    QSplitter::handle {{ background: {BG}; }}
+    QSplitter::handle:hover {{ background: {FOCUS}; }}
+
+    QSlider::groove:horizontal {{
+        height: {GROOVE_H}px; background: {BORDER_STRONG};
+        border-radius: {GROOVE_H // 2}px;
+    }}
+    QSlider::sub-page:horizontal {{
+        background: {TEXT_2}; border-radius: {GROOVE_H // 2}px;
+    }}
+    QSlider::handle:horizontal {{
+        background: {ACCENT}; width: 12px; margin: -4px 0; border-radius: 6px;
     }}
 
     QScrollArea {{ border: none; }}
     QScrollBar:vertical {{
         background: transparent; width: {SCROLLBAR_W}px; margin: 0;
     }}
-    QScrollBar::handle:vertical {{
-        background: {BORDER_STRONG}; border-radius: {SCROLLBAR_W // 2}px;
-        min-height: 24px;
+    QScrollBar:horizontal {{
+        background: transparent; height: {SCROLLBAR_W}px; margin: 0;
     }}
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    QScrollBar::handle {{
+        background: {BORDER_STRONG}; border-radius: {SCROLLBAR_W // 2}px;
+        min-height: 24px; min-width: 24px;
+    }}
+    QScrollBar::handle:hover {{ background: {FOCUS}; }}
+    QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+    QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
     """
 
 

@@ -177,7 +177,7 @@ class AnimationPanel(QWidget):
     def paintEvent(self, event) -> None:
         q = QPainter(self)
         q.setRenderHint(QPainter.RenderHint.Antialiasing)
-        q.fillRect(self.rect(), QColor(T.SURFACE))
+        q.fillRect(self.rect(), QColor(T.PANEL))
 
         p = self._params
         k, cx, cy = self._scale(p)
@@ -306,9 +306,8 @@ class AnimationPanel(QWidget):
         th1, _ = self._angles(s)
         x = self._cart_x(s)
 
-        # A solid dark block on a light field, the convention this animation
-        # belongs to. Filled in the surface colour it was the lowest-contrast
-        # object on the page -- an empty input box on a hairline.
+        # A light outline on a raised fill: the brightest neutral on the
+        # canvas, so the cart reads before the grid lines around it.
         q.setPen(QPen(QColor(T.CART_EDGE), T.CART_EDGE_W))
         q.setBrush(QColor(T.CART_FILL))
         q.drawRoundedRect(
@@ -332,9 +331,9 @@ class AnimationPanel(QWidget):
             )
             q.drawLine(a, b)
 
-        # Hollow joints: a ring in the link colour over the window ground, so
+        # Hollow joints: a ring in the link colour over the canvas ground, so
         # crossing links stay readable where they overlap.
-        q.setBrush(QColor(T.SURFACE))
+        q.setBrush(QColor(T.PANEL))
         for centre, colour in ((pivot, T.TH1), (elbow, T.TH2)):
             q.setPen(QPen(QColor(colour), T.JOINT_RING))
             q.drawEllipse(centre, T.JOINT_R, T.JOINT_R)

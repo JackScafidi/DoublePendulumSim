@@ -35,9 +35,9 @@ GROUND_GAP = 0.05
 """m between the lowest reach of the hanging pendulum and the ground grid."""
 
 PART_COLOUR = {
-    "rail": T.RAIL,
-    "base": T.CART_FILL,
-    "cart": T.CART_FILL,
+    "rail": T.TEXT_3,
+    "base": T.BORDER_STRONG,
+    "cart": T.CART_EDGE,
     "link1": T.TH1,
     "link2": T.TH2,
 }
@@ -164,8 +164,8 @@ class View3DPanel(QWidget):
                 SHADER, [shaded.shaders[0], shaders.FragmentShader(_LIGHT_FRAG)]
             )
         self._view = gl.GLViewWidget()
-        self._view.setBackgroundColor(QColor(T.SURFACE_ALT))
-        self._items["grid"] = gl.GLGridItem(color=QColor(T.GRID))
+        self._view.setBackgroundColor(QColor(T.PANEL))
+        self._items["grid"] = gl.GLGridItem(color=QColor(T.BORDER_STRONG))
         self._items["trail"] = gl.GLLinePlotItem(
             pos=np.zeros((2, 3)),
             width=2.0,

@@ -25,7 +25,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from dpc.params import Params
 from dpc.ui import theme as T
 
-pg.setConfigOption("background", T.SURFACE)
+pg.setConfigOption("background", T.PANEL)
 pg.setConfigOption("foreground", T.TEXT_3)
 pg.setConfigOption("antialias", True)
 
@@ -34,8 +34,10 @@ DASH = [4, 3]
 legend swatch can be drawn with the trace's own pen and still be one mark."""
 
 
-def _pen(colour: str, width: float = T.TRACE_W, dash: bool = False):
-    pen = pg.mkPen(colour, width=width)
+def _pen(colour: str, width: float = T.TRACE_W, dash: bool = False, alpha: int = 255):
+    c = QColor(colour)
+    c.setAlpha(alpha)
+    pen = pg.mkPen(c, width=width)
     if dash:
         pen.setDashPattern(DASH)
     return pen
@@ -266,11 +268,11 @@ class PlotPanel(QFrame):
 
         self.c_th1 = self.angles.plot(pen=_pen(T.TH1))
         self.c_th2 = self.angles.plot(pen=_pen(T.TH2))
-        self.c_th1_hat = self.angles.plot(pen=_pen(T.TH1, dash=True))
-        self.c_th2_hat = self.angles.plot(pen=_pen(T.TH2, dash=True))
+        self.c_th1_hat = self.angles.plot(pen=_pen(T.TH1, dash=True, alpha=T.EST_ALPHA))
+        self.c_th2_hat = self.angles.plot(pen=_pen(T.TH2, dash=True, alpha=T.EST_ALPHA))
 
         self.c_xtrue = self.cart.plot(pen=_pen(T.X_TRUE))
-        self.c_xhat = self.cart.plot(pen=_pen(T.X_TRUE, dash=True))
+        self.c_xhat = self.cart.plot(pen=_pen(T.X_TRUE, dash=True, alpha=T.EST_ALPHA))
         self.c_xcount = self.cart.plot(pen=_pen(T.X_COUNT, dash=True))
         self.l_xpos = self.cart.limit_line()
         self.l_xneg = self.cart.limit_line()
