@@ -190,3 +190,40 @@ def test_the_run_ends_and_says_so(dash):
             break
     assert dash.source.done
     assert dash.transport.status.text() == "done"
+
+
+def test_save_is_offered_only_once_a_run_has_ended(dash):
+    assert not dash.experiments.save.isEnabled()
+    dash.run()
+    _ticks(dash, 10)
+    assert not dash.experiments.save.isEnabled()
+    dash.stop()
+    assert dash.experiments.save.isEnabled()
+
+
+def test_a_saved_run_shows_up_ticked_in_compare(dash, tmp_path, monkeypatch):
+    from dpc import runs
+    from dpc.ui.panels import compare
+
+    monkeypatch.setattr(runs, "RUNS_DIR", tmp_path)
+    monkeypatch.setattr(
+        compare.CompareWindow.__init__, "__defaults__", (tmp_path, None)
+    )
+    dash.run()
+    _ticks(dash, 20)
+    dash.stop()
+    first = dash.save_run(tmp_path / "a.npz")
+    assert dash.transport.status.text() == "saved"
+    dash.open_compare()
+    win = dash.compare
+    assert win.list.count() == 1
+    win.list.item(0).setCheckState(compare.Qt.CheckState.Checked)
+    dash.experiments.fidelity.selected.emit(1)  # hardware, restarts
+    _ticks(dash, 20)
+    dash.stop()
+    second = dash.save_run(tmp_path / "b.npz")
+    assert set(win.ticked_paths()) == {str(first), str(second)}
+    assert len(win.plots[0].listDataItems()) == 2
+    assert win.table.columnCount() == 3
+    assert win.table.item(0, 0).text().startswith("settle time")
+    assert runs.load(second).fidelity == "hardware"

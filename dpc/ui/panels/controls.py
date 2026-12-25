@@ -25,7 +25,8 @@ SCRUB_STEPS = 1000
 BEHIND = "falling behind"
 DONE = "done"
 STOPPED = "stopped"
-STATUSES = (BEHIND, DONE, STOPPED)
+SAVED = "saved"
+STATUSES = (BEHIND, DONE, STOPPED, SAVED)
 """Every status the pill can carry, so it sizes itself once."""
 
 FIDELITIES = tuple(PRESETS)
@@ -33,9 +34,11 @@ FIDELITIES = tuple(PRESETS)
 
 
 class ExperimentPanel(QWidget):
-    """Experiment picker, fidelity toggle, Run / Stop / Restart."""
+    """Experiment picker, fidelity toggle, Run / Stop / Restart, Save / Compare."""
 
     run_pressed = Signal()
+    save_pressed = Signal()
+    compare_pressed = Signal()
     stop_pressed = Signal()
     restart_pressed = Signal()
     experiment_changed = Signal()
@@ -77,6 +80,15 @@ class ExperimentPanel(QWidget):
         h.addWidget(self.fidelity)
 
         h.addSpacing(T.PAD_PANEL)
+        self.save = button("Save run", tip="Save the finished run for Compare")
+        self.compare = button("Compare", tip="Overlay saved runs and their scores")
+        self.save.clicked.connect(self.save_pressed)
+        self.compare.clicked.connect(self.compare_pressed)
+        self.save.setEnabled(False)
+        h.addWidget(self.save)
+        h.addWidget(self.compare)
+
+        h.addSpacing(T.PAD_PANEL)
         self.restart = button("Restart", tip="Run the same experiment from t = 0")
         self.stop = button("Stop", tip="End the run; commands get end(interrupted)")
         self.run = button("Run", primary=True)
@@ -95,8 +107,10 @@ class ExperimentPanel(QWidget):
     def current(self) -> Experiment:
         return self._experiments[self.experiment.currentData()]
 
-    def set_running(self, running: bool) -> None:
+    def set_running(self, running: bool, saveable: bool = False) -> None:
+        """Stop while a run is live; Save once it has ended with data."""
         self.stop.setEnabled(running)
+        self.save.setEnabled(not running and saveable)
 
 
 class TransportPanel(QWidget):

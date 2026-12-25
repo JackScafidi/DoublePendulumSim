@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 import dpc.demo  # noqa: F401  (registers the tuning demo experiment)
+from dpc import runs
 from dpc.experiments import EXPERIMENTS, Experiment
 from dpc.fidelity import PRESETS
 from dpc.model import build as build_model
@@ -30,10 +31,12 @@ from dpc.params import Params
 from dpc.ui import theme as T
 from dpc.ui.panels.animation import AnimationPanel
 from dpc.ui.panels.card import card
+from dpc.ui.panels.compare import CompareWindow
 from dpc.ui.panels.constants import ConstantsPanel
 from dpc.ui.panels.controls import (
     BEHIND,
     DONE,
+    SAVED,
     STOPPED,
     ExperimentPanel,
     TransportPanel,
@@ -79,6 +82,8 @@ class Dashboard(QMainWindow):
         self._t_wall = time.perf_counter()
         self._frames = 0
         self._scored_n = -1
+        self.compare: CompareWindow | None = None
+        """Opened on first use of Compare."""
 
         self._build()
         self.constants.set_experiment(self.experiments.current)
@@ -105,6 +110,8 @@ class Dashboard(QMainWindow):
         self.experiments.run_pressed.connect(self.run)
         self.experiments.stop_pressed.connect(self.stop)
         self.experiments.restart_pressed.connect(self.restart)
+        self.experiments.save_pressed.connect(self.save_run)
+        self.experiments.compare_pressed.connect(self.open_compare)
         self.experiments.fidelity_changed.connect(self.set_fidelity)
         self.experiments.experiment_changed.connect(
             lambda: self.constants.set_experiment(self.experiments.current)
@@ -214,7 +221,7 @@ class Dashboard(QMainWindow):
             return
         self.source.stop()
         self.transport.set_status(STOPPED)
-        self.experiments.set_running(False)
+        self.experiments.set_running(False, saveable=len(self.buffer) > 0)
         self._update_score()
 
     def restart(self) -> None:
@@ -262,7 +269,7 @@ class Dashboard(QMainWindow):
                 self.transport.set_status(BEHIND)
             elif self.source.done:
                 self.transport.set_status(DONE)
-                self.experiments.set_running(False)
+                self.experiments.set_running(False, saveable=True)
                 self._update_score()
 
         # Never draw ahead of what exists.
@@ -272,14 +279,10 @@ class Dashboard(QMainWindow):
             self._update_score()
         self._render()
 
-    def _update_score(self) -> None:
-        """Score the run so far with the experiment's own score function."""
-        n = len(self.buffer)
-        if self.loaded is None or n == 0 or n == self._scored_n:
-            return
-        self._scored_n = n
+    def _log(self) -> SimpleNamespace:
+        """The buffer as a Log-shaped record, for score functions and saving."""
         w = self.buffer.window(0.0, self.buffer.t_head)
-        log = SimpleNamespace(
+        return SimpleNamespace(
             t=w["t"],
             s=w["truth"],
             x_hat=w["x_hat"],
@@ -294,12 +297,51 @@ class Dashboard(QMainWindow):
             pinned=w["pinned"],
             segments=self.source.segments,
         )
+
+    def _update_score(self) -> None:
+        """Score the run so far with the experiment's own score function."""
+        n = len(self.buffer)
+        if self.loaded is None or n == 0 or n == self._scored_n:
+            return
+        self._scored_n = n
         try:
-            scores = self.loaded.score(log)
+            scores = self.loaded.score(self._log())
         except Exception as e:  # noqa: BLE001  (user code: show, do not crash)
             self.constants.set_score(f"score() raised {type(e).__name__}: {e}")
             return
         self.constants.set_score(scores)
+
+    # -- saved runs -------------------------------------------------------
+
+    def save_run(self, path=None):
+        """Write the ended run to runs/ (or `path`) and return where it went."""
+        if self.loaded is None or len(self.buffer) == 0:
+            return None
+        log = self._log()
+        try:
+            scores = self.loaded.score(log)
+        except Exception:  # noqa: BLE001  (the run is still worth keeping)
+            scores = []
+        run = runs.Run.from_log(log, self.loaded.key, self.source.fidelity.name, scores)
+        out = runs.save(run, path)
+        self.transport.set_status(SAVED)
+        self.experiments.save.setToolTip(f"Saved {out}")
+        if self.compare is not None:
+            self.compare.add(out)
+        return out
+
+    def closeEvent(self, event) -> None:
+        if self.compare is not None:
+            self.compare.close()
+        super().closeEvent(event)
+
+    def open_compare(self) -> None:
+        if self.compare is None:
+            self.compare = CompareWindow()
+        else:
+            self.compare.refresh()
+        self.compare.show()
+        self.compare.raise_()
 
     def _render(self) -> None:
         self.transport.set_cursor(self.play_head)

@@ -190,3 +190,29 @@ measurement, estimate and command is unchanged (`tests/test_regression.py`).
     `swing_ideal` run to 6e-13, so the plant code is unchanged. Pro: the
     regression guard now protects the build you'll use. Con: the old golden
     trajectories are only in git history.
+
+## Saved runs and Compare (Dec 2026)
+
+- **A run file is one compressed NumPy archive (`.npz`): arrays as arrays, everything else as one JSON string.**
+  Pro: no new dependency, exact floats, opens with `np.load` alone. Con: not
+  readable in Excel or MATLAB without a line of Python to convert.
+- **Files store the true state, estimate, reference, commanded and delivered acceleration, step count and the score blocks, not every Log column.**
+  Pro: what comparing laws needs, files stay small. Con: torque, F_req, slip
+  and per-tick mode are left out; add them to `ARRAYS` in `dpc/runs.py` if
+  you want them.
+- **Scores are saved with the run, computed when it is saved.**
+  Pro: Compare shows them instantly and they record what the score function
+  said at the time. Con: change a score function and old files keep the old
+  numbers.
+- **Save writes straight to `runs/` (git-ignored) with a timestamped name, no file dialog.**
+  Pro: one click per run while tuning. Con: no naming at save time; the file
+  name is the time, experiment and fidelity.
+- **Save is offered only once a run has ended (done or stopped).**
+  Pro: a saved file is a whole run, never a half-written one. Con: you can't
+  snapshot a long run mid-way without stopping it.
+- **Compare is its own window, not a dashboard panel.**
+  Pro: no change to the live layout, so the dashboard revamp can place or
+  restyle it freely. Con: a second window to manage.
+- **Compare overlays true-state signals (both link angles, cart position, commanded acceleration).**
+  Pro: the same signals the scores judge, so the plot and the table agree.
+  Con: the estimate isn't overlaid; open a run in the dashboard for that.
