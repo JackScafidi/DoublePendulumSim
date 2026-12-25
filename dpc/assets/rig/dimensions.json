@@ -1,0 +1,407 @@
+{
+ "rail": {
+  "frame_origin_in_world_mm": [
+   0,
+   0,
+   0
+  ],
+  "mass_kg": 1.8264,
+  "com_m": [
+   0.0,
+   0.0,
+   0.05
+  ],
+  "inertia_about_com_kg_m2": [
+   [
+    0.0002767,
+    -4.951e-19,
+    3.674e-18
+   ],
+   [
+    -4.951e-19,
+    0.238,
+    7.988e-20
+   ],
+   [
+    3.674e-18,
+    7.988e-20,
+    0.2379
+   ]
+  ],
+  "bbox_mm": [
+   [
+    -625.0,
+    -10.0,
+    30.0
+   ],
+   [
+    625.0,
+    10.0,
+    70.0
+   ]
+  ],
+  "parts": [
+   {
+    "part": "rail",
+    "grams": 1811.5,
+    "material": "6061-T6"
+   }
+  ]
+ },
+ "base_static": {
+  "frame_origin_in_world_mm": [
+   0,
+   0,
+   0
+  ],
+  "mass_kg": 1.2409,
+  "com_m": [
+   0.26743,
+   0.03447,
+   0.05142
+  ],
+  "inertia_about_com_kg_m2": [
+   [
+    0.003541,
+    -0.005225,
+    -0.009319
+   ],
+   [
+    -0.005225,
+    0.3784,
+    -7.952e-05
+   ],
+   [
+    -0.009319,
+    -7.952e-05,
+    0.3786
+   ]
+  ],
+  "bbox_mm": [
+   [
+    -686.0,
+    -46.0,
+    -25.0
+   ],
+   [
+    686.0,
+    135.0,
+    114.0
+   ]
+  ],
+  "parts": [
+   {
+    "part": "foot_l",
+    "grams": 252.2,
+    "material": "PETG"
+   },
+   {
+    "part": "foot_r",
+    "grams": 252.2,
+    "material": "PETG"
+   },
+   {
+    "part": "motor_mount",
+    "grams": 89.5,
+    "material": "PETG"
+   },
+   {
+    "part": "motor",
+    "grams": 400,
+    "material": "1018 steel"
+   },
+   {
+    "part": "motor_encoder",
+    "grams": 10.0,
+    "material": "PETG"
+   },
+   {
+    "part": "idler_mount",
+    "grams": 70.2,
+    "material": "PETG"
+   },
+   {
+    "part": "belt",
+    "grams": 27.3,
+    "material": "Neoprene"
+   },
+   {
+    "part": "stop_r",
+    "grams": 2,
+    "material": "ABS"
+   },
+   {
+    "part": "stop_l",
+    "grams": 2,
+    "material": "ABS"
+   },
+   {
+    "part": "bumper_r",
+    "grams": 10.3,
+    "material": "TPU"
+   },
+   {
+    "part": "bumper_l",
+    "grams": 10.3,
+    "material": "TPU"
+   },
+   {
+    "part": "box",
+    "grams": 107.6,
+    "material": "PETG"
+   },
+   {
+    "part": "pulley",
+    "grams": 4.3,
+    "material": "6061-T6"
+   },
+   {
+    "part": "idler",
+    "grams": 3.1,
+    "material": "6061-T6"
+   }
+  ]
+ },
+ "cart": {
+  "frame_origin_in_world_mm": [
+   0,
+   0,
+   120
+  ],
+  "mass_kg": 0.2607,
+  "com_m": [
+   -0.0,
+   -0.0221,
+   -0.0277
+  ],
+  "inertia_about_com_kg_m2": [
+   [
+    0.0004572,
+    2.829e-10,
+    -4.517e-10
+   ],
+   [
+    2.829e-10,
+    0.0005725,
+    2.193e-05
+   ],
+   [
+    -4.517e-10,
+    2.193e-05,
+    0.0002392
+   ]
+  ],
+  "bbox_mm": [
+   [
+    -55.0,
+    -54.0,
+    -112.3
+   ],
+   [
+    55.0,
+    24.0,
+    30.0
+   ]
+  ],
+  "parts": [
+   {
+    "part": "cart",
+    "grams": 201.0,
+    "material": "PETG"
+   },
+   {
+    "part": "wheel_tl",
+    "grams": 2.5,
+    "material": "PETG"
+   },
+   {
+    "part": "wheel_tr",
+    "grams": 2.5,
+    "material": "PETG"
+   },
+   {
+    "part": "wheel_bl",
+    "grams": 2.5,
+    "material": "PETG"
+   },
+   {
+    "part": "wheel_br",
+    "grams": 2.5,
+    "material": "PETG"
+   },
+   {
+    "part": "shoulder_bearing_f",
+    "grams": 18.0,
+    "material": "52100 steel"
+   },
+   {
+    "part": "shoulder_bearing_r",
+    "grams": 18.0,
+    "material": "52100 steel"
+   },
+   {
+    "part": "shoulder_encoder",
+    "grams": 9,
+    "material": "PC"
+   },
+   {
+    "part": "slip_ring",
+    "grams": 5,
+    "material": "6061-T6"
+   }
+  ]
+ },
+ "link1": {
+  "frame_origin_in_world_mm": [
+   0,
+   0,
+   120
+  ],
+  "mass_kg": 0.093,
+  "com_m": [
+   -0.0,
+   -0.0605,
+   0.1543
+  ],
+  "inertia_about_com_kg_m2": [
+   [
+    0.001486,
+    -4.881e-10,
+    -5.666e-10
+   ],
+   [
+    -4.881e-10,
+    0.001479,
+    2.724e-05
+   ],
+   [
+    -5.666e-10,
+    2.724e-05,
+    1.659e-05
+   ]
+  ],
+  "bbox_mm": [
+   [
+    -14.0,
+    -71.0,
+    -20.0
+   ],
+   [
+    14.0,
+    4.0,
+    313.0
+   ]
+  ],
+  "parts": [
+   {
+    "part": "link1_hub",
+    "grams": 21.5,
+    "material": "PETG"
+   },
+   {
+    "part": "shoulder_shaft",
+    "grams": 4.2,
+    "material": "6061-T6"
+   },
+   {
+    "part": "coupler",
+    "grams": 1.4,
+    "material": "PETG"
+   },
+   {
+    "part": "link1_beam",
+    "grams": 36.0,
+    "material": "PETG"
+   },
+   {
+    "part": "elbow_block",
+    "grams": 13.7,
+    "material": "PETG"
+   },
+   {
+    "part": "elbow_bearing_f",
+    "grams": 7.1,
+    "material": "52100 steel"
+   },
+   {
+    "part": "elbow_bearing_r",
+    "grams": 7.1,
+    "material": "52100 steel"
+   },
+   {
+    "part": "elbow_sensor",
+    "grams": 2,
+    "material": "FR4"
+   }
+  ]
+ },
+ "link2": {
+  "frame_origin_in_world_mm": [
+   0,
+   0,
+   420
+  ],
+  "mass_kg": 0.0641,
+  "com_m": [
+   -0.0,
+   -0.07816,
+   0.10997
+  ],
+  "inertia_about_com_kg_m2": [
+   [
+    0.0007431,
+    -1.79e-10,
+    8.01e-09
+   ],
+   [
+    -1.79e-10,
+    0.0007443,
+    5.949e-06
+   ],
+   [
+    8.01e-09,
+    5.949e-06,
+    5.021e-06
+   ]
+  ],
+  "bbox_mm": [
+   [
+    -14.0,
+    -86.0,
+    -18.0
+   ],
+   [
+    14.0,
+    -52.5,
+    301.4
+   ]
+  ],
+  "parts": [
+   {
+    "part": "link2_hub",
+    "grams": 17.4,
+    "material": "PETG"
+   },
+   {
+    "part": "elbow_shaft",
+    "grams": 4.8,
+    "material": "304 stainless"
+   },
+   {
+    "part": "magnet",
+    "grams": 0.5,
+    "material": "NdFeB"
+   },
+   {
+    "part": "link2_beam",
+    "grams": 35.8,
+    "material": "PETG"
+   },
+   {
+    "part": "tip_cap",
+    "grams": 5.7,
+    "material": "TPU"
+   }
+  ]
+ }
+}

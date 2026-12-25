@@ -99,7 +99,9 @@ def test_every_threshold_entry_in_the_key_names_its_value(qapp):
     plots.set_limits(Params())
     assert plots.key_cart.labels[3].text() == (f"rail ±{Params().x_lim * 1000:.0f} mm")
     assert plots.key_accel.labels[2].text() == "a_max ±10"
-    assert plots.key_torque.labels[1].text() == "budget ±200"
+    assert plots.key_torque.labels[1].text() == (
+        f"budget ±{Params().drive.tau_budget * 1e3:.0f}"
+    )
 
 
 def test_the_y_range_never_shrinks_back_inside_a_run(qapp):

@@ -50,3 +50,25 @@ def test_measurement_is_frozen():
         # The rejected assignment is what is under test, so the type
         # checker's objection to it is exactly the behaviour asserted.
         m.th1 = 0.0  # type: ignore[misc]
+
+
+def test_hardware_preset_encoders_and_cart_sensor():
+    """Proposed parts: 8192-count shoulder, 16384-count elbow reading th2 - th1,
+    and a motor-shaft encoder, so x follows the real cart, not the steps."""
+    from dpc.fidelity import HARDWARE
+
+    st = MotorState(x_count=0.02)
+    m = measure(0.0, S, st, 1e-3, P, dataclasses.replace(HARDWARE, angle_noise_std=0))
+    q1, q2 = 2 * np.pi / 8192, 2 * np.pi / 16384
+    assert m.th1 == pytest.approx(round(S[1] / q1) * q1)
+    assert m.th2 - m.th1 == pytest.approx(round((S[2] - S[1]) / q2) * q2)
+    qx = 2 * np.pi * P.drive.r_pulley / 16384
+    assert m.x_count == pytest.approx(S[0], abs=qx)
+
+
+def test_legacy_hardware_has_no_cart_sensor():
+    from dpc.fidelity import LEGACY_HARDWARE
+
+    fid = dataclasses.replace(LEGACY_HARDWARE, angle_noise_std=0)
+    m = measure(0.0, S, MotorState(x_count=0.02), 1e-3, P, fid)
+    assert m.x_count == pytest.approx(0.02, abs=P.drive.step_res)

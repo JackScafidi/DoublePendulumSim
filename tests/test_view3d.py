@@ -13,9 +13,11 @@ import numpy as np
 import pytest
 
 from dpc.geometry import RigGeometry, load_stl, part_meshes, poses, tip
-from dpc.params import Params
+from dpc.params import LEGACY, Params
 
-G = RigGeometry.from_params(Params())
+G = RigGeometry.from_params(LEGACY)
+"""Placeholder boxes: the legacy links do not match the CAD."""
+CAD = RigGeometry.from_params(Params())
 
 
 def _axis(m):
@@ -52,7 +54,10 @@ def test_tip_matches_the_planar_kinematics():
     x, th1, th2 = 0.2, 0.4, -2.0
     t = tip([x, th1, th2, 0, 0, 0], G)
     assert math.isclose(t[0], x + G.l1 * math.sin(th1) + G.l2 * math.sin(th2))
-    assert math.isclose(t[2], G.pivot[1] + G.l1 * math.cos(th1) + G.l2 * math.cos(th2))
+    for g in (G, CAD):
+        t = tip([x, th1, th2, 0, 0, 0], g)
+        z0 = g.cart_z + g.pivot[1]
+        assert math.isclose(t[2], z0 + g.l1 * math.cos(th1) + g.l2 * math.cos(th2))
 
 
 def test_placeholder_meshes_have_the_nominal_lengths():
@@ -61,6 +66,26 @@ def test_placeholder_meshes_have_the_nominal_lengths():
         z = m[name][0][:, 2]
         assert math.isclose(z.max() - z.min(), length)
     assert m["rail"][0][:, 0].max() > G.rail_len / 2
+
+
+def test_default_params_draw_the_cad():
+    assert CAD.cart_stl is not None and G.cart_stl is None
+    assert CAD.cart_z == pytest.approx(0.120)
+    assert CAD.l1 == pytest.approx(Params().nominal.l1)
+    m = part_meshes(CAD)
+    assert set(m) == {"rail", "base", "cart", "link1", "link2"}
+    # link meshes sit on their pivot and reach the next joint along +z
+    z1 = m["link1"][0][:, 2]
+    assert z1.min() < 0.0 < CAD.l1 < z1.max() + 0.02
+    # the shoulder sits above the rail top (70 mm) and the cart rides it
+    assert m["rail"][0][:, 2].max() == pytest.approx(0.070, abs=1e-3)
+
+
+def test_cad_shoulder_is_at_the_cart_frame():
+    ps = poses([0.2, 0.0, 0.0], CAD)
+    assert np.allclose(ps["cart"][:3, 3], [0.2, 0.0, 0.120])
+    assert np.allclose(ps["link1"][:3, 3], [0.2, 0.0, 0.120])
+    assert np.allclose(ps["link2"][:3, 3], [0.2, 0.0, 0.120 + CAD.l1])
 
 
 TRI = [(0, 0, 0), (10, 0, 0), (0, 20, 0)]
@@ -137,4 +162,5 @@ def test_panel_draws_a_sample(panel):
         Sample(0.0, 0.2, -0.3, 0.1, 0, 0, 0, 0, "test", False, False), Params()
     )
     panel.set_geometry(G)
+    panel.set_geometry(CAD)
     panel.clear()

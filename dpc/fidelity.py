@@ -16,14 +16,14 @@ equations of motion and the end stops -- is identical under both presets:
 fidelity changes what the controller sees and what the motor delivers, never
 the physics.
 
-Numbers marked PLACEHOLDER depend on parts that have not been chosen yet. The
-hardware task owns them; update them here when the BOM is settled.
+The Hardware preset's sensor numbers come from dpc.params.Sensors, which
+holds the proposed parts. LEGACY_HARDWARE keeps the pre-proposal sensors.
 """
 
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from dpc.params import Params
+from dpc.params import LEGACY_SENSORS, Params, Sensors
 
 
 @dataclass(frozen=True)
@@ -45,10 +45,17 @@ class Fidelity:
     class in dpc/estimation.py and a name here.
     """
 
-    encoder_cpr: int | None = None
-    """Counts per revolution of each angle encoder. None means the angle is
-    reported exactly. PLACEHOLDER for the hardware preset: 4096 is a 12-bit
-    magnetic encoder such as the AS5600."""
+    th1_cpr: int | None = None
+    """Counts per revolution of the shoulder encoder. None means exact."""
+
+    th2_cpr: int | None = None
+    """Counts per revolution of the elbow encoder. None means exact. The
+    elbow encoder rides on link 1, so it reads th2 - th1 and the firmware adds
+    the shoulder reading back."""
+
+    x_cpr: int | None = None
+    """Counts per motor revolution of an encoder on the motor shaft. None
+    means the cart position reported is the step counter."""
 
     angle_noise_std: float = 0.0
     """rad. Gaussian noise added to each angle before quantisation."""
@@ -97,15 +104,25 @@ class Fidelity:
         return out
 
 
+def hardware(s: Sensors, name: str = "hardware") -> Fidelity:
+    """The Hardware preset for a given set of sensors."""
+    return Fidelity(
+        name=name,
+        estimator="finite_difference",
+        th1_cpr=s.th1_cpr,
+        th2_cpr=s.th2_cpr,
+        x_cpr=s.x_cpr,
+        angle_noise_std=s.angle_noise_std,
+        motor_limits=True,
+        delay_ticks=1,
+    )
+
+
 IDEAL = Fidelity()
 
-HARDWARE = Fidelity(
-    name="hardware",
-    estimator="finite_difference",
-    encoder_cpr=4096,  # PLACEHOLDER: AS5600-class 12-bit encoder
-    angle_noise_std=2e-4,  # PLACEHOLDER: about a third of one count
-    motor_limits=True,
-    delay_ticks=1,
-)
+HARDWARE = hardware(Sensors())
+
+LEGACY_HARDWARE = hardware(LEGACY_SENSORS, "hardware_legacy")
+"""Pre-proposal sensors. Not in PRESETS, so the dashboard toggle stays two-way."""
 
 PRESETS: dict[str, Fidelity] = {f.name: f for f in (IDEAL, HARDWARE)}

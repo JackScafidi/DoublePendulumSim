@@ -36,10 +36,12 @@ HANGING = np.array([0.0, np.pi, np.pi, 0.0, 0.0, 0.0])
 # --------------------------------------------------------------------------
 
 
-def test_the_rail_is_a_metre_of_travel():
+def test_the_end_stops_are_the_bumpers():
+    """Proposed build: TPU bumpers stop the cart at +/-484 mm, outside the
+    +/-440 mm firmware limit."""
     p = Params()
-    assert p.nominal.rail_len == pytest.approx(1.00)
-    assert p.x_lim == pytest.approx(0.50)
+    assert p.x_lim == pytest.approx(0.484)
+    assert p.nominal.x_soft < p.x_lim
 
 
 def test_the_rail_is_not_a_term_in_the_equations_of_motion():

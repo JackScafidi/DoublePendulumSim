@@ -146,3 +146,41 @@ measurement, estimate and command is unchanged (`tests/test_regression.py`).
 - **The Tuning card is hidden when nothing in the experiment declares tunables.**
   Pro: no layout change for experiments without them. Con: you only discover
   it once a controller declares something (the demo shows it).
+
+## Matching the sim to the hardware proposal
+
+21. **Defaults are now the proposed build; the old values are the `LEGACY` preset** (`dpc/params.py`, `PRESETS`).
+    Pro: the sim answers questions about the rig you will build. Con: anything
+    tuned on the old numbers behaves differently until you switch to `LEGACY`.
+
+22. **Masses, COMs and inertias come straight from the CAD** (`dpc/assets/rig/dimensions.json`, printed PETG links).
+    Pro: one source, and `test_params_match_the_cad` fails if the two drift.
+    Con: CAD counts printed parts solid, so the cart and hubs read high until
+    weighed.
+
+23. **m_rotor 1.33 → 0.229 kg**: 17HS19 rotor 82 g cm² over r = 6.366 mm (0.202) plus the 27 g belt loop.
+    Pro: the old value implied a rotor about 7x a real NEMA-17. Con: the belt
+    term assumes it moves rigidly with the cart (no stretch).
+
+24. **r_pulley 6.4 → 6.366 mm** (20 teeth x 2 mm / 2π); **tau_hold 0.40 → 0.41 N m** (0.59 N m at 2.0 A, driver at 1.4 A); **v_max 0.5 → 0.7 m/s**.
+    Pro: datasheet and proposal values. Con: a_max stays at 10 m/s², a
+    conservative guess; the torque budget would allow more.
+
+25. **End stops are the bumpers (±484 mm, rail_len 0.968); the ±440 mm firmware limit is `Nominal.x_soft`, not enforced.**
+    Pro: the plant stops where the hardware physically stops, and your code
+    owns the soft limit like the firmware will. Con: nothing stops a
+    controller that ignores `x_soft` before it hits the bumper.
+
+26. **Hardware preset: per-joint encoders and a cart encoder** (`Sensors` in params.py: 8192 shoulder, 16384 elbow, 16384 on the motor shaft). `Fidelity.encoder_cpr` became `th1_cpr` / `th2_cpr` / `x_cpr`.
+    Pro: matches the AMT102-V and two MT6701s; x now follows the real cart
+    when steps are lost. Con: renamed a Fidelity field; `LEGACY_HARDWARE`
+    keeps the old sensors but isn't on the dashboard toggle.
+
+27. **The elbow reading is relative**: measured th2 = measured th1 + quantised (th2 - th1).
+    Pro: that's how a sensor riding on link 1 works, so shoulder error carries
+    into th2 as it will on the bench. Con: noise is one figure (2e-4 rad) for
+    all sensors, not per-part.
+
+28. **3D view draws the CAD STLs when params' l1 matches the CAD, else placeholder boxes.** Joint frames come from dimensions.json (shoulder 120 mm up, elbow at l1); base_static (motor, feet, box) is drawn too. STLs kept as exported, 1.5 MB, not decimated.
+    Pro: dropping in new CAD is copy files + update params. Con: the repo
+    carries 1.5 MB of meshes; legacy params still show boxes.

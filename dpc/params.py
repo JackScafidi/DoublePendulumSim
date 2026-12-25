@@ -43,12 +43,16 @@ EFFECTIVE_NAMES: tuple[str, ...] = (
 class Nominal:
     """Best real-world estimates, in SI units."""
 
-    m_cart: float = 0.30
-    """kg. Carriage, bracket and belt clamp. Real, weighable mass."""
+    m_cart: float = 0.261
+    """kg. Printed cart with its four printed V wheels, the two 608 shoulder
+    bearings, the shoulder encoder and the slip ring (CAD, printed parts
+    counted solid, so it reads high). Real, weighable mass."""
 
-    m_rotor: float = 1.33
+    m_rotor: float = 0.229
     """kg. EQUIVALENT mass J/r^2 of the motor rotor seen through a 20T GT2
     pulley -- NOT the rotor's weighable mass, which is about 0.28 kg.
+    17HS19 rotor, 82 g cm^2, over r = 6.366 mm gives 0.202 kg; the 27 g belt
+    loop, which moves at cart speed but is carried by the pulleys, adds 0.027.
 
     The belt ties rotor angle to cart position by x = r*theta_m, so the rotor's
     kinetic energy (1/2) J theta_m_dot^2 becomes (1/2) (J/r^2) xdot^2, which is
@@ -59,35 +63,36 @@ class Nominal:
     or in a normal-force term.
     """
 
-    m1: float = 0.075
-    """kg. Link 1 rod plus the elbow encoder body."""
+    m1: float = 0.093
+    """kg. Link 1: hub, shaft, printed beam, elbow block, two 625s and the elbow
+    sensor (CAD)."""
 
-    m2: float = 0.045
-    """kg. Link 2 rod."""
+    m2: float = 0.064
+    """kg. Link 2: hub, shaft, magnet, printed beam and tip cap (CAD)."""
 
-    l1: float = 0.20
+    l1: float = 0.30
     """m. Measured with calipers, so it carries no correction factor."""
 
-    l2: float = 0.20
+    l2: float = 0.30
     """m. Measured with calipers, so it carries no correction factor."""
 
-    lc1: float = 0.12
+    lc1: float = 0.154
     """m. Centre of mass of link 1 from the cart joint, biased outward from
-    midspan by the elbow encoder."""
+    midspan by the elbow block and bearings."""
 
-    lc2: float = 0.10
+    lc2: float = 0.110
     """m. Centre of mass of link 2 from the elbow."""
 
-    I1: float = 3.0e-4
-    """kg m^2, about link 1's own centre of mass."""
+    I1: float = 1.48e-3
+    """kg m^2, about link 1's own centre of mass, about the swing axis (CAD Iyy)."""
 
-    I2: float = 1.5e-4
-    """kg m^2, about link 2's own centre of mass."""
+    I2: float = 7.4e-4
+    """kg m^2, about link 2's own centre of mass, about the swing axis (CAD Iyy)."""
 
     g: float = 9.81
     """m/s^2. Known, so it carries no correction factor."""
 
-    rail_len: float = 1.00
+    rail_len: float = 0.968
     """m. Total cart travel between the end stops, measured, so no
     correction factor. A metre rather than the half-metre first specced:
     balancing never needs more than a few centimetres, but swing-up pumps
@@ -97,13 +102,20 @@ class Nominal:
     equations of motion: it must never enter EFFECTIVE_NAMES or
     effective()."""
 
-    cart_len: float = 0.09
+    cart_len: float = 0.110
     """m. Length of the carriage along the rail, from the CAD. The plant
     treats the cart as a point mass, so this is a drawing dimension and
     nothing else -- it exists so the animation can size the cart in metres
     like every other object on the canvas instead of at a fixed pixel width
     that means something different at every scale. Like rail_len, it must
     never enter EFFECTIVE_NAMES or effective()."""
+
+    x_soft: float = 0.44
+    """m. Firmware travel limit either side of centre. The TPU bumpers (the
+    end stops above) sit at +/-0.484 m and the limit switches trip at about
+    +/-0.45 m, so a controller should keep the cart inside this. Nothing in
+    the sim enforces it: it is for your controllers and experiments to read.
+    Like rail_len, it must never enter EFFECTIVE_NAMES or effective()."""
 
 
 @dataclass(frozen=True)
@@ -165,8 +177,9 @@ class Drive:
     the physics of the plant.
     """
 
-    r_pulley: float = 6.4e-3
-    """m. 20T GT2 pitch radius. The same r that makes m_rotor = J/r^2."""
+    r_pulley: float = 0.040 / (2.0 * math.pi)
+    """m. 20T GT2 pitch radius: 20 teeth x 2 mm pitch around, 6.366 mm. The
+    same r that makes m_rotor = J/r^2."""
 
     steps_per_rev: int = 200
     """NEMA-17 at 1.8 degrees per full step."""
@@ -174,8 +187,9 @@ class Drive:
     microsteps: int = 16
     """TMC2209 microstepping divisor."""
 
-    tau_hold: float = 0.40
-    """N m. Holding torque of a typical 42x40 mm NEMA-17."""
+    tau_hold: float = 0.41
+    """N m. 17HS19-2004 (48 mm NEMA-17) is 0.59 N m at its rated 2.0 A; the
+    driver is set to about 1.4 A, so roughly 0.41 N m."""
 
     tau_derate: float = 0.5
     """Dimensionless. Available torque falls off with step rate; this is the
@@ -184,8 +198,8 @@ class Drive:
     a_max: float = 10.0
     """m/s^2. Acceleration ceiling set by torque through the pulley."""
 
-    v_max: float = 0.5
-    """m/s. Step rate beyond this is unsustainable."""
+    v_max: float = 0.7
+    """m/s. Torque falls off above about this at 24 V."""
 
     jerk_max: float = 200.0
     """m/s^3. How fast the step generator can ramp its own rate."""
@@ -212,6 +226,27 @@ class Drive:
     def F_max(self) -> float:
         """N at the belt corresponding to the torque budget."""
         return self.tau_budget / self.r_pulley
+
+
+@dataclass(frozen=True)
+class Sensors:
+    """What the Hardware fidelity preset quantises to. Not physics: read by
+    dpc.fidelity, never by the equations of motion."""
+
+    th1_cpr: int = 8192
+    """Counts per rev at the shoulder. AMT102-V at 2048 PPR, x4 quadrature."""
+
+    th2_cpr: int = 16384
+    """Counts per rev at the elbow. MT6701, 14 bit, mounted on link 1, so it
+    reads the relative angle th2 - th1."""
+
+    x_cpr: int | None = 16384
+    """Counts per motor rev of a second MT6701 on the motor's rear shaft,
+    giving a real cart position. None means the cart position is the step
+    counter, as on a bare open-loop stepper."""
+
+    angle_noise_std: float = 2e-4
+    """rad. Gaussian noise on each angle reading, about half an elbow count."""
 
 
 @dataclass(frozen=True)
@@ -293,3 +328,37 @@ class Params:
             cached = tuple(eff[name] for name in EFFECTIVE_NAMES)
             object.__setattr__(self, "_vector_cache", cached)
         return cached
+
+
+# -- presets -------------------------------------------------------------------
+
+HARDWARE_PROPOSAL = Params()
+"""The proposed build (Dec 2026): 48 mm NEMA-17 + TMC2209 on a 20T GT2 belt,
+1250 mm 2040 V-slot, 0.30 m + 0.30 m printed PETG links, masses from the CAD.
+The default. CAD masses are nominals until the real parts are weighed."""
+
+LEGACY = Params(
+    nominal=Nominal(
+        m_cart=0.30,
+        m_rotor=1.33,
+        m1=0.075,
+        m2=0.045,
+        l1=0.20,
+        l2=0.20,
+        lc1=0.12,
+        lc2=0.10,
+        I1=3.0e-4,
+        I2=1.5e-4,
+        rail_len=1.00,
+        cart_len=0.09,
+        x_soft=0.50,
+    ),
+    drive=Drive(r_pulley=6.4e-3, tau_hold=0.40, v_max=0.5),
+)
+"""The values the sim used before the hardware was chosen. Note its m_rotor
+implies a 545 g cm^2 rotor, about 7x a real NEMA-17."""
+
+LEGACY_SENSORS = Sensors(th1_cpr=4096, th2_cpr=4096, x_cpr=None)
+"""Before: AS5600-class 12-bit encoders and no cart position sensor."""
+
+PRESETS: dict[str, Params] = {"hardware_proposal": HARDWARE_PROPOSAL, "legacy": LEGACY}

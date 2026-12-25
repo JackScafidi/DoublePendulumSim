@@ -1,20 +1,26 @@
 """What the 3D view draws, and where each part sits for a given state.
 
 Nothing here knows about Qt. RigGeometry is a drawing description, not a
-physical model: the plant never reads it. Today it is built from the nominal
-lengths with placeholder boxes; once the hardware has CAD, point the STL
-fields at the exported meshes and the panel draws those instead.
+physical model: the plant never reads it. When the params' link 1 length
+matches the CAD in dpc/assets/rig, the view draws those STLs; otherwise it
+draws placeholder boxes at the nominal lengths (the legacy preset, say).
+
+To drop in new CAD, replace the STLs and dimensions.json in dpc/assets/rig
+(same frames, see its README.md) and update params.py; test_params checks the
+two agree.
 
 World frame: x along the rail, y across it (toward the viewer is -y), z up.
 The pendulum swings in the x-z plane, so a link at angle th points along
 (sin th, 0, cos th) -- the model's (rail, vertical) convention with y added.
 
 Mesh frames, for placeholders and STL alike:
-    rail   centred on the origin, length along x
-    cart   centred on the origin (the rail axis at the cart's position)
+    rail   world frame (placeholders: centred on the origin, length along x)
+    base   world frame, fixed parts; STL only
+    cart   its origin sits at (x, 0, cart_z); the joint is at `pivot` from it
     link   origin at its own pivot, extending along +z
 """
 
+import json
 import math
 import struct
 from dataclasses import dataclass
@@ -23,6 +29,9 @@ from pathlib import Path
 import numpy as np
 
 from dpc.params import Params
+
+RIG_DIR = Path(__file__).parent / "assets" / "rig"
+"""CAD of the proposed build: one STL per moving group plus dimensions.json."""
 
 
 @dataclass(frozen=True)
@@ -48,20 +57,66 @@ class RigGeometry:
     elbow_dy: float = -0.01
     """y offset of link 2 from link 1, so the two do not intersect."""
 
+    cart_z: float = 0.0
+    """m. Height of the cart's origin above the world origin."""
+
     cart_stl: str | None = None
     link1_stl: str | None = None
     link2_stl: str | None = None
     rail_stl: str | None = None
+    base_stl: str | None = None
     stl_scale: float = 1e-3
     """Metres per STL unit. CAD exports are usually millimetres."""
 
     @classmethod
     def from_params(cls, p: Params) -> "RigGeometry":
-        """Placeholder geometry at the nominal lengths."""
+        """The CAD if it fits the params' link 1, else placeholder boxes."""
         n = p.nominal
+        cad = rig_frames()
+        if cad is not None and abs(cad["l1"] - n.l1) < 1e-3:
+            return cls.cad(p, cad)
         return cls(
             rail_len=n.rail_len, l1=n.l1, l2=n.l2, cart_size=(n.cart_len, 0.06, 0.04)
         )
+
+    @classmethod
+    def cad(cls, p: Params, frames: dict | None = None) -> "RigGeometry":
+        """The STLs in RIG_DIR, posed by the frames in its dimensions.json."""
+        f = frames or rig_frames()
+        if f is None:
+            raise FileNotFoundError(RIG_DIR / "dimensions.json")
+        n = p.nominal
+        return cls(
+            rail_len=n.rail_len,
+            l1=f["l1"],
+            l2=n.l2,
+            cart_size=(n.cart_len, 0.06, 0.04),
+            pivot=(0.0, 0.0),
+            elbow_dy=0.0,
+            cart_z=f["cart_z"],
+            **{
+                f"{k}_stl": str(RIG_DIR / f"{_STL_FILE.get(k, k)}.stl")
+                for k in STL_PARTS
+            },
+        )
+
+
+STL_PARTS = ("rail", "base", "cart", "link1", "link2")
+_STL_FILE = {"base": "base_static"}
+
+
+def rig_frames(path: Path = RIG_DIR / "dimensions.json") -> dict | None:
+    """Cart height and link 1 length (m) from the CAD's frame origins.
+
+    dimensions.json gives each group's frame origin in the world at home, in
+    mm: the cart's sits on the shoulder axis and link 2's on the elbow, so
+    their heights give cart_z and l1 directly.
+    """
+    if not path.exists():
+        return None
+    d = json.loads(path.read_text())
+    z = {k: d[k]["frame_origin_in_world_mm"][2] * 1e-3 for k in ("cart", "link2")}
+    return {"cart_z": z["cart"], "l1": z["link2"] - z["cart"]}
 
 
 # -- poses -------------------------------------------------------------------
@@ -89,11 +144,11 @@ def poses(state, geom: RigGeometry) -> dict[str, np.ndarray]:
     """
     x, th1, th2 = (float(v) for v in state[:3])
     py, pz = geom.pivot
-    pivot = np.array([x, py, pz])
+    pivot = np.array([x, py, geom.cart_z + pz])
     elbow = pivot + geom.l1 * np.array([math.sin(th1), 0.0, math.cos(th1)])
     elbow[1] += geom.elbow_dy
     return {
-        "cart": _pose(np.eye(3), (x, 0.0, 0.0)),
+        "cart": _pose(np.eye(3), (x, 0.0, geom.cart_z)),
         "link1": _pose(_rot_y(th1), pivot),
         "link2": _pose(_rot_y(th2), elbow),
     }
@@ -143,7 +198,7 @@ def merge(*meshes) -> tuple[np.ndarray, np.ndarray]:
 
 
 def part_meshes(geom: RigGeometry) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """(vertices, faces) for rail, cart, link1 and link2 in their own frames."""
+    """(vertices, faces) for each part in its own frame. `base` only with STL."""
     cl, cw, ch = geom.cart_size
     r = geom.rail_section / 2.0
     half = geom.rail_len / 2.0 + cl / 2.0
@@ -168,16 +223,14 @@ def part_meshes(geom: RigGeometry) -> dict[str, tuple[np.ndarray, np.ndarray]]:
         "link1": link(geom.l1),
         "link2": link(geom.l2),
     }
-    stl = {
-        "rail": geom.rail_stl,
-        "cart": geom.cart_stl,
-        "link1": geom.link1_stl,
-        "link2": geom.link2_stl,
-    }
-    return {
-        k: load_stl(stl[k], geom.stl_scale) if stl[k] else placeholder[k]
-        for k in placeholder
-    }
+    out = {}
+    for k in STL_PARTS:
+        path = getattr(geom, f"{k}_stl")
+        if path:
+            out[k] = load_stl(path, geom.stl_scale)
+        elif k in placeholder:
+            out[k] = placeholder[k]
+    return out
 
 
 _TRI = np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("attr", "<u2")])

@@ -34,7 +34,13 @@ TRAIL_LEN = 90
 GROUND_GAP = 0.05
 """m between the lowest reach of the hanging pendulum and the ground grid."""
 
-PART_COLOUR = {"rail": T.RAIL, "cart": T.CART_FILL, "link1": T.TH1, "link2": T.TH2}
+PART_COLOUR = {
+    "rail": T.RAIL,
+    "base": T.CART_FILL,
+    "cart": T.CART_FILL,
+    "link1": T.TH1,
+    "link2": T.TH2,
+}
 """Flat fills. The links wear their signal colours so the view keys to the
 theta plots; cart and rail stay neutral."""
 
@@ -176,9 +182,10 @@ class View3DPanel(QWidget):
         import pyqtgraph.opengl as gl
 
         self._geom = geom
-        for name, (v, f) in part_meshes(geom).items():
+        for name in PART_COLOUR:
             if name in self._items:
-                self._view.removeItem(self._items[name])
+                self._view.removeItem(self._items.pop(name))
+        for name, (v, f) in part_meshes(geom).items():
             item = gl.GLMeshItem(
                 meshdata=gl.MeshData(vertexes=v, faces=f),
                 color=_rgba(PART_COLOUR[name]),
@@ -194,10 +201,11 @@ class View3DPanel(QWidget):
         grid.setSize(span, span * 0.6)
         grid.setSpacing(0.1, 0.1)
         grid.resetTransform()
-        grid.translate(0.0, 0.0, -reach - GROUND_GAP)
+        pivot_z = geom.cart_z + geom.pivot[1]
+        grid.translate(0.0, 0.0, pivot_z - reach - GROUND_GAP)
 
         self._view.setCameraPosition(
-            pos=QVector3D(0.0, 0.0, 0.0), elevation=14, azimuth=-72
+            pos=QVector3D(0.0, 0.0, pivot_z), elevation=14, azimuth=-72
         )
         self._frame()
         self._reset()
