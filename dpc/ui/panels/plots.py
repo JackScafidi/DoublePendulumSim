@@ -10,8 +10,9 @@ within.
 Curves are created once and updated with setData. Recreating them per frame
 allocates on every repaint, which is what makes a live plot stutter.
 
-All the chrome is the card's, not pyqtgraph's. The title lives in the card
-header, the key lives in a swatch row under the plot, and the plot area holds
+The four share one time axis: x is linked and only the bottom plot labels it.
+The chrome is ours, not pyqtgraph's: each plot has one header row (title, key,
+unit), plots are split by hairlines rather than boxed, and the plot area holds
 nothing but the data and a horizontal grid -- a boxed legend floating over the
 plot would sit exactly on the end of the trace, the part you are watching.
 """
@@ -19,11 +20,10 @@ plot would sit exactly on the end of the trace, the part you are watching.
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from dpc.params import Params
 from dpc.ui import theme as T
-from dpc.ui.panels.card import card
 
 pg.setConfigOption("background", T.SURFACE)
 pg.setConfigOption("foreground", T.TEXT_3)
@@ -64,33 +64,42 @@ class Swatch(QWidget):
         q.end()
 
 
-class LegendRow(QWidget):
-    """The key, under the plot and inside the card.
+class PlotHead(QWidget):
+    """A plot's one header row: title, the key inline, unit at the right.
 
-    The approved artboard drew it here all along -- swatch, label, 12 px gap --
-    and the Qt build substituted pyqtgraph's floating box, which occludes the
-    end of the trace and drops the threshold entries entirely. A limit line
+    The key names every series by swatch, thresholds included: a limit line
     nobody can name is a red dash of unknown meaning.
     """
 
-    def __init__(self, entries: tuple[tuple[str, str, bool], ...], parent=None):
+    def __init__(
+        self,
+        title: str,
+        unit: str,
+        entries: tuple[tuple[str, str, bool], ...],
+        parent=None,
+    ):
         super().__init__(parent)
+        self.setFixedHeight(T.PLOT_HEAD_H)
         h = QHBoxLayout(self)
-        h.setContentsMargins(T.PAD_LEGEND, T.PAD_LEGEND, T.PAD_LEGEND, 0)
+        h.setContentsMargins(T.PAD_PANEL + 4, 0, T.PAD_PANEL + 4, 0)
         h.setSpacing(T.GAP_LEGEND)
+        name = QLabel(title)
+        name.setObjectName("panelTitle")
+        h.addWidget(name)
         self.labels: list[QLabel] = []
         for colour, text, dash in entries:
-            item = QWidget()
-            hv = QHBoxLayout(item)
-            hv.setContentsMargins(0, 0, 0, 0)
-            hv.setSpacing(5)
-            hv.addWidget(Swatch(colour, dash))
+            item = QHBoxLayout()
+            item.setSpacing(5)
+            item.addWidget(Swatch(colour, dash))
             lab = QLabel(text)
             lab.setObjectName("note")
-            hv.addWidget(lab)
+            item.addWidget(lab)
+            h.addLayout(item)
             self.labels.append(lab)
-            h.addWidget(item)
         h.addStretch(1)
+        unit_lab = QLabel(unit)
+        unit_lab.setObjectName("headUnit")
+        h.addWidget(unit_lab)
 
     def set_text(self, index: int, text: str) -> None:
         self.labels[index].setText(text)
@@ -121,8 +130,8 @@ class _Plot(pg.PlotWidget):
 
         for name in ("bottom", "left"):
             axis = self.getAxis(name)
-            # No axis line: the card's hairline is the frame, the grid the
-            # reference.
+            # No axis line: the hairlines between plots are the frame, the
+            # grid the reference.
             axis.setPen(pg.mkPen(color=(0, 0, 0, 0)))
             axis.setTickPen(pg.mkPen(T.GRID, width=1))
             axis.setTextPen(T.TEXT_3)
@@ -131,6 +140,8 @@ class _Plot(pg.PlotWidget):
             # pyqtgraph derives an alpha per level and the line fades out.
             axis.setStyle(maxTickLevel=1, tickLength=3, tickTextOffset=6, tickAlpha=255)
         self.getAxis("left").setGrid(255)
+        self.getAxis("left").setWidth(T.AXIS_W)
+        self.getPlotItem().setContentsMargins(0, 4, T.PAD_PANEL, 2)
         # Two to eight labels an axis. Time is the one axis whose spacing is
         # known in advance, so it is set rather than negotiated.
         self.getAxis("bottom").setTickSpacing(major=1.0, minor=0.5)
@@ -186,14 +197,16 @@ def _differs(a: np.ndarray, b: np.ndarray) -> bool:
     return bool(d.size) and float(d.max()) > 1e-9
 
 
-class PlotPanel(QWidget):
-    """The 2x2 grid. Renders what it is handed and computes nothing."""
+class PlotPanel(QFrame):
+    """The four plots in one column on a shared, linked time axis. Renders
+    what it is handed and computes nothing."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        grid = QGridLayout(self)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(T.GAP_PANEL)
+        self.setObjectName("panel")
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
 
         self.angles = _Plot()
         self.cart = _Plot()
@@ -202,37 +215,54 @@ class PlotPanel(QWidget):
 
         # Two or more series are never distinguished by colour alone, and a
         # threshold is a series as far as the key is concerned.
-        self.key_angles = LegendRow(
-            ((T.TH1, "θ₁", False), (T.TH2, "θ₂", False), (T.TEXT_3, "estimate", True))
+        self.key_angles = PlotHead(
+            "Link angles",
+            "deg",
+            ((T.TH1, "θ₁", False), (T.TH2, "θ₂", False), (T.TEXT_3, "estimate", True)),
         )
-        self.key_cart = LegendRow(
+        self.key_cart = PlotHead(
+            "Cart position",
+            "m",
             (
                 (T.X_TRUE, "true", False),
                 (T.X_TRUE, "estimate", True),
                 (T.X_COUNT, "step count", True),
                 (T.LIMIT, "rail ends", True),
-            )
+            ),
         )
-        self.key_accel = LegendRow(
+        self.key_accel = PlotHead(
+            "Acceleration",
+            "m/s²",
             (
                 (T.A_CMD, "commanded", False),
                 (T.A_DEL, "delivered", False),
                 (T.LIMIT, "a_max", True),
-            )
+            ),
         )
-        self.key_torque = LegendRow(
-            ((T.TAU, "τ motor", False), (T.LIMIT, "budget", True))
+        self.key_torque = PlotHead(
+            "Motor torque",
+            "mN·m",
+            ((T.TAU, "τ motor", False), (T.LIMIT, "budget", True)),
         )
 
-        for col, (title, unit, plot, key) in enumerate(
-            (
-                ("Link angles", "deg", self.angles, self.key_angles),
-                ("Cart position", "m", self.cart, self.key_cart),
-                ("Acceleration", "m/s²", self.accel, self.key_accel),
-                ("Motor torque", "mN·m", self.torque, self.key_torque),
-            )
-        ):
-            grid.addWidget(card(title, plot, unit=unit, footer=key), col // 2, col % 2)
+        pairs = (
+            (self.key_angles, self.angles),
+            (self.key_cart, self.cart),
+            (self.key_accel, self.accel),
+            (self.key_torque, self.torque),
+        )
+        for i, (head, plot) in enumerate(pairs):
+            if i:
+                rule = QFrame()
+                rule.setObjectName("rule")
+                rule.setFixedHeight(1)
+                col.addWidget(rule)
+            col.addWidget(head)
+            col.addWidget(plot, 1)
+            if plot is not self.torque:
+                # One time axis, labelled once, at the bottom.
+                plot.setXLink(self.torque)
+                plot.hideAxis("bottom")
 
         self.c_th1 = self.angles.plot(pen=_pen(T.TH1))
         self.c_th2 = self.angles.plot(pen=_pen(T.TH2))

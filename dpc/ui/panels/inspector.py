@@ -1,18 +1,17 @@
-"""The right-hand column: the experiment, its score, live values, constants.
+"""The inspector: the right-hand panel, one tab at a time.
 
-Laid out after FTC Dashboard's configuration panel: an amber marker beside any
-value moved off its default, the default shown inline, a filter down to only
-what changed, and a copy button that hands you a snippet for params.py.
+Score: the experiment's one-line note, then the whole-run block and one block
+per segment. Live: the readout at the play head (active command's mode first).
+Parameters: drive limits (editable, they get tuned while playing) and plant
+constants (read-only facts; edit them in params.py).
 
-Drive limits are editable (they get tuned while playing). Plant parameters are
-read-only facts; edit them in params.py.
+Parameters is laid out after FTC Dashboard's configuration panel: an amber
+marker beside any value moved off its default, the default shown inline, a
+filter down to only what changed, and a copy button that hands you a snippet
+for params.py.
 
-Sections in order of how often they change: the experiment you picked, its
-score (a few times a second), the live readout (every frame), then the drive
-and plant constants.
+Other panels add their own tab with add_tab(title, widget).
 """
-
-import math
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -22,6 +21,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QScrollArea,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -41,7 +41,7 @@ DRIVE_FIELDS = (
 """name, label, unit, lo, hi, step, scale, decimals. lo/hi/step and the unit
 are display units; only the value crossing the panel boundary is SI."""
 
-NOTE_WIDTH = T.CONSTANTS_WIDTH - T.SCROLLBAR_W - 2 * T.CARD_INSET - 12
+NOTE_WIDTH = T.INSPECTOR_W - T.SCROLLBAR_W - 2 * T.PAD_INSPECTOR - 4
 MARK = "●"
 
 
@@ -163,33 +163,32 @@ class Row(QWidget):
             self.set_modified(abs(value - self.baseline) > 1e-12)
 
 
-class ConstantsPanel(QScrollArea):
+class Inspector(QTabWidget):
     changed = Signal(str, float)
     """Dotted name and new SI value, e.g. "drive.a_max"."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWidgetResizable(True)
-        self.setFixedWidth(T.CONSTANTS_WIDTH)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
-        self._body = QWidget()
-        self._v = QVBoxLayout(self._body)
-        self._v.setContentsMargins(0, 0, T.PAD_PANEL, 0)
-        self._v.setSpacing(0)
-        self.setWidget(self._body)
+        self.setDocumentMode(True)
+        self.setMinimumWidth(T.INSPECTOR_W)
 
         self._rows: dict[str, Row] = {}
-        self._heads: list[SectionHead] = []
         self._only_modified = False
 
+        self._v = self._page("Score")
+        self._experiment_head = self._head("")
+        self._experiment_box = self._box()
+        self._score_box = self._box()
+        self._v.addStretch(1)
+
+        self._v = self._page("Live")
+        self._live_box = self._box()
+        self._v.addStretch(1)
+
+        self._v = self._page("Parameters")
         self._header()
-        self._experiment_box, self._experiment_head = self._section("Experiment")
-        self._score_box, _ = self._section("Score")
-        self._live_box, _ = self._section("Live")
-        self._drive_box, _ = self._section("Drive")
-        self._plant_box, _ = self._section("Plant")
+        self._drive_box = self._section("Drive")
+        self._plant_box = self._section("Plant")
         self._v.addStretch(1)
 
         self._live_labels: dict[str, QLabel] = {}
@@ -198,12 +197,16 @@ class ConstantsPanel(QScrollArea):
         self._score_keys: list = []
         self.set_score([])
 
+    def add_tab(self, title: str, widget: QWidget) -> int:
+        """Drop another panel in as a tab; returns its index."""
+        return self.addTab(widget, title)
+
     # -- header -----------------------------------------------------------
 
     def _header(self) -> None:
         bar = QWidget()
         h = QHBoxLayout(bar)
-        h.setContentsMargins(0, 0, 0, 8)
+        h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(4)
         self.filter_btn = button(
             "modified", tip="Show only values changed from default"
@@ -247,14 +250,36 @@ class ConstantsPanel(QScrollArea):
 
     # -- scaffolding ------------------------------------------------------
 
-    def _section(self, title: str) -> tuple[QVBoxLayout, SectionHead]:
-        head = SectionHead(title, first=not self._heads)
-        self._heads.append(head)
-        self._v.addWidget(head)
+    def _page(self, title: str) -> QVBoxLayout:
+        """A scrolling tab; returns the column to fill."""
+        scroll = QScrollArea()
+        scroll.setObjectName("panel")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = QWidget()
+        v = QVBoxLayout(body)
+        pad = T.PAD_INSPECTOR
+        v.setContentsMargins(pad, pad, pad, pad)
+        v.setSpacing(0)
+        scroll.setWidget(body)
+        self.addTab(scroll, title)
+        return v
+
+    def _box(self) -> QVBoxLayout:
         box = QVBoxLayout()
         box.setSpacing(0)
         self._v.addLayout(box)
-        return box, head
+        return box
+
+    def _head(self, title: str) -> SectionHead:
+        head = SectionHead(title, first=self._v.count() == 0)
+        self._v.addWidget(head)
+        return head
+
+    def _section(self, title: str) -> QVBoxLayout:
+        self._head(title)
+        return self._box()
 
     def _clear(self, box: QVBoxLayout, prefix: str | None = None) -> None:
         while box.count():
@@ -316,16 +341,9 @@ class ConstantsPanel(QScrollArea):
     # -- content ----------------------------------------------------------
 
     def set_experiment(self, exp: Experiment) -> None:
+        self._experiment_head.title = exp.label
+        self._experiment_head.set_detail(f"{exp.t_max:g} s")
         self._clear(self._experiment_box)
-        self._experiment_head.set_detail(exp.label)
-        s0 = exp.start
-        for label, val, unit in (
-            ("θ₁ start", f"{math.degrees(s0[1]):.2f}", "deg"),
-            ("θ₂ start", f"{math.degrees(s0[2]):.2f}", "deg"),
-            ("x start", f"{s0[0]:.3f}", "m"),
-            ("t max", f"{exp.t_max:.2f}", "s"),
-        ):
-            self._experiment_box.addWidget(Row(label, _value(val), unit))
         if exp.note:
             self._experiment_box.addWidget(_note(" ".join(exp.note.split())))
 
@@ -347,10 +365,7 @@ class ConstantsPanel(QScrollArea):
             self._clear(self._score_box)
             self._score_labels.clear()
             for lab, rows in blocks:
-                sub = QLabel(lab)
-                sub.setObjectName("label")
-                sub.setStyleSheet("font-weight: 600; padding-top: 6px;")
-                self._score_box.addWidget(sub)
+                self._score_box.addWidget(SectionHead(lab))
                 for name, val, unit in rows:
                     w = _value(val)
                     self._score_labels[(lab, name)] = w

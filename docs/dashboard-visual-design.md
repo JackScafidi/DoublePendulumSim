@@ -37,11 +37,16 @@ headers with 16 above and 4 below plus a hairline.
 
 ## Layout
 
-Top strip: title, **Experiment** picker (tooltip = the experiment's docstring),
-**Ideal | Hardware** fidelity toggle, Restart, Stop, Run. Left column: the
-Mechanism card (a **2D | 3D** toggle in its header, live angles and clock on
-the right), the transport bar (play, scrub, status, speed), and four plots.
-Right column: the experiment's start state and note, its live **Score** (whole
-run, then one block per segment), the live readout (active command's mode
-first), editable drive limits and read-only plant constants.
+Docked panels, square, separated by 1 px gaps (after Foxglove and Rerun):
 
+- **Top bar** (44 px): title, **Experiment** picker (tooltip = the experiment's
+  docstring), **Ideal | Hardware** toggle, then Restart, Stop, Run at the far
+  right.
+- **Body**, a splitter: the **Rig** (header with a **2D | 3D** toggle, no
+  readout), the **plot column** (four plots stacked on one linked time axis,
+  only the bottom one labels it; each has one header row of title, inline key
+  and unit; hairlines between them, no boxes), and the **inspector** (324 px,
+  tabs **Score**, **Live**, **Parameters**; other panels add tabs with
+  `add_tab`).
+- **Timeline** (44 px): play/pause, `t / t_end s`, the scrub groove (the only
+  thing that stretches), speed, status pill.
