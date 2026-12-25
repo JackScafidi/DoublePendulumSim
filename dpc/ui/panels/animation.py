@@ -177,7 +177,7 @@ class AnimationPanel(QWidget):
     def paintEvent(self, event) -> None:
         q = QPainter(self)
         q.setRenderHint(QPainter.RenderHint.Antialiasing)
-        q.fillRect(self.rect(), QColor(T.SURFACE_SUNKEN))
+        q.fillRect(self.rect(), QColor(T.SURFACE))
 
         p = self._params
         k, cx, cy = self._scale(p)
@@ -299,7 +299,7 @@ class AnimationPanel(QWidget):
 
     def _draw_mechanism(self, q, to_px, s: Sample, e: dict, p: Params,
                         k: float) -> None:
-        th1, th2 = self._angles(s)
+        th1, _ = self._angles(s)
         x = self._cart_x(s)
 
         # A solid dark block on a light field, the convention this animation
@@ -323,7 +323,7 @@ class AnimationPanel(QWidget):
 
         # Hollow joints: a ring in the link colour over the window ground, so
         # crossing links stay readable where they overlap.
-        q.setBrush(QColor(T.SURFACE_SUNKEN))
+        q.setBrush(QColor(T.SURFACE))
         for centre, colour in ((pivot, T.TH1), (elbow, T.TH2)):
             q.setPen(QPen(QColor(colour), T.JOINT_RING))
             q.drawEllipse(centre, T.JOINT_R, T.JOINT_R)

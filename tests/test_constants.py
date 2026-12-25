@@ -1,3 +1,4 @@
+import math
 import os
 
 import pytest
@@ -7,9 +8,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from dpc.controllers.registry import discover  # noqa: E402
+from dpc.experiments import EXPERIMENTS  # noqa: E402
 from dpc.params import Params  # noqa: E402
-from dpc.scenarios import by_key  # noqa: E402
+from dpc.scoring import Score  # noqa: E402
 from dpc.ui.panels.constants import ConstantsPanel  # noqa: E402
 
 
@@ -21,37 +22,37 @@ def qapp():
 @pytest.fixture
 def panel(qapp):
     p = ConstantsPanel()
-    entry = next(e for e in discover() if e.key == "constant")
-    p.set_controller(entry, {s.name: s.default for s in entry.params})
-    p.set_scenario(by_key("hanging"))
+    p.set_experiment(next(iter(EXPERIMENTS.values())))
     p.set_params(Params(), 2)
     return p
+
+
+def _score(label: str, settle: float = 1.5) -> Score:
+    return Score(label, 0.0, 5.0, settle, 0.1, 0.02, 3.0, 0.05, 0, 0.01)
 
 
 def test_nothing_is_marked_at_the_defaults(panel):
     assert not any(r.modified for r in panel._rows.values())
 
 
+def test_the_experiment_section_names_it(panel):
+    exp = next(iter(EXPERIMENTS.values()))
+    assert exp.label in panel._experiment_head.label.text()
+
+
 def test_editing_marks_the_row_and_shows_what_it_moved_from(panel):
-    """The two things that keep a long list legible: which values you moved,
-    and what they were before."""
     row = panel._rows["drive.a_max"]
     baseline = row.baseline
-
     panel._edited("drive.a_max", baseline + 3.0)
     assert row.modified
     assert row.base.text() == f"({baseline:g})"
-
     panel._edited("drive.a_max", baseline)
     assert not row.modified
     assert row.base.text() == ""
 
 
 def test_the_marker_keeps_its_column_when_unmodified(panel):
-    """Transparent, not hidden -- otherwise every name shifts sideways the
-    moment a value changes."""
     row = panel._rows["drive.v_max"]
-    assert row.mark.text()
     assert "transparent" in row.mark.styleSheet()
     panel._edited("drive.v_max", row.baseline + 0.2)
     assert "transparent" not in row.mark.styleSheet()
@@ -62,7 +63,6 @@ def test_the_filter_collapses_to_only_what_changed(panel):
     panel.filter_btn.setChecked(True)
     assert panel._rows["drive.a_max"].isVisibleTo(panel)
     assert not panel._rows["drive.v_max"].isVisibleTo(panel)
-
     panel.filter_btn.setChecked(False)
     assert panel._rows["drive.v_max"].isVisibleTo(panel)
 
@@ -70,27 +70,38 @@ def test_the_filter_collapses_to_only_what_changed(panel):
 def test_reset_emits_every_modified_value_back_at_its_baseline(panel):
     seen = []
     panel.changed.connect(lambda n, v: seen.append((n, v)))
-
     panel._edited("drive.a_max", 4.0)
-    panel._edited("controller.a", 7.0)
+    panel._edited("drive.v_max", 0.9)
     seen.clear()
-
     panel.reset_modified()
     assert dict(seen) == {
         "drive.a_max": panel._rows["drive.a_max"].baseline,
-        "controller.a": panel._rows["controller.a"].baseline,
+        "drive.v_max": panel._rows["drive.v_max"].baseline,
     }
 
 
 def test_the_snippet_carries_only_what_changed(panel):
     assert panel.modified_snippet() == "# nothing modified"
     panel._edited("drive.a_max", 4.0)
-    panel._edited("controller.a", 5.5)
-    assert panel.modified_snippet() == "a=5.5,\na_max=4,"
+    assert panel.modified_snippet() == "a_max=4,"
 
 
-def test_read_only_rows_are_never_marked(panel):
-    """Plant values and scenario initial conditions have no baseline to differ
-    from -- they are facts, not settings."""
-    assert "plant.m_cart" not in panel._rows
-    assert all(r.baseline is not None for r in panel._rows.values())
+def test_score_blocks_appear_per_segment_and_update_in_place(panel):
+    panel.set_score([_score("whole run"), _score("LQR")])
+    labels = panel._score_labels
+    assert ("whole run", "settle time") in labels
+    assert ("LQR", "settle time") in labels
+    widget = labels[("LQR", "settle time")]
+    assert widget.text() == "1.50"
+
+    panel.set_score([_score("whole run"), _score("LQR", math.nan)])
+    assert panel._score_labels[("LQR", "settle time")] is widget
+    assert widget.text() == "—"
+
+
+def test_no_scores_shows_a_note(panel):
+    panel.set_score([_score("whole run")])
+    panel.set_score([])
+    assert panel._score_labels == {}
+    panel.set_score("score() raised ValueError: x")
+    assert panel._score_keys == ["score() raised ValueError: x"]

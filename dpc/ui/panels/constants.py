@@ -1,51 +1,36 @@
-"""Every constant the run is using, in one column.
+"""The right-hand column: the experiment, its score, live values, constants.
 
-Laid out after FTC Dashboard's configuration panel, because it solves the same
-problem: a long list of live-editable values where the thing you most need to
-see is which ones you have moved away from their defaults.
+Laid out after FTC Dashboard's configuration panel: an amber marker beside any
+value moved off its default, the default shown inline, a filter down to only
+what changed, and a copy button that hands you a snippet for params.py.
 
-Three ideas come from it directly. A **modified marker** sits in its own leading
-column -- an amber bullet when a value differs from the baseline, an invisible
-placeholder otherwise, so nothing shifts sideways as values change. The
-**baseline is shown inline**, dimmed and parenthesised, beside anything you have
-edited, so you can always see what you moved it from. And a **filter** collapses
-the panel to only the modified rows, which is how you check what you actually
-changed after twenty minutes of tuning.
+Drive limits are editable (they get tuned while playing). Plant parameters are
+read-only facts; edit them in params.py.
 
-The fourth is adapted rather than copied. FTC's Save writes values back to the
-robot; here `params.py` is the source of truth, so the equivalent is to hand you
-a snippet to paste into it.
-
-Controller knobs and drive limits are editable -- those are what gets tuned
-while playing. Plant parameters and scenario initial conditions are read-only:
-they are measured or declared facts, and a constants panel is the wrong place to
-edit physics by accident.
-
-The controller section is built from the controller's own PARAMS declaration.
-Nothing here names a controller, which is what lets a new file in
-dpc/controllers/ arrive with working widgets and no edit to this file.
-
-Every row is one rhythm and one grid. An editable row built from extruded
-controls is twice the height of a read-only one, because each raised control
-reserves `3 * offset + 2` px of shadow margin a side -- so the column reads as
-two lists spliced together, the value column jumps sideways between row types,
-and the extra height is what pushes the set off the bottom of a 900 px window.
-Extrusion is for the hero controls, not for a thirty-row parameter table; here
-the fields are flat, the pitch is fixed, and the unit has a column of its own.
+Sections in order of how often they change: the experiment you picked, its
+score (a few times a second), the live readout (every frame), then the drive
+and plant constants.
 """
 
 import math
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel,
-                               QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
-from dpc.controllers.registry import Entry
+from dpc.experiments import Experiment
 from dpc.params import Params
-from dpc.scenarios import Scenario
+from dpc.scoring import Score
 from dpc.ui import theme as T
-from dpc.ui.widgets import FlatCheck, FlatSpinBox, NeumorphicButton
+from dpc.ui.widgets import Check, SpinBox, button
 
 DRIVE_FIELDS = (
     ("a_max", "a_max", "m/s²", 0.1, 100.0, 0.5, 1.0, 2),
@@ -53,36 +38,16 @@ DRIVE_FIELDS = (
     ("jerk_max", "jerk_max", "m/s³", 1.0, 100000.0, 25.0, 1.0, 0),
     ("tau_lag", "τ lag", "ms", 0.0, 100.0, 0.5, 1e3, 3),
 )
-"""name, label, unit, lo, hi, step, scale, decimals.
+"""name, label, unit, lo, hi, step, scale, decimals. lo/hi/step and the unit
+are display units; only the value crossing the panel boundary is SI."""
 
-`scale` and the unit are what the field is DISPLAYED in; `lo`, `hi` and `step`
-are in those display units too, and only the value crossing the panel boundary
-is SI. A 3-decimal `0.003 s` is a field that reads as all zeros and whose single
-step is a rounding decision -- `3.000 ms` is the number you would actually type.
-"""
-
-NOTE_WIDTH = T.CONSTANTS_WIDTH - T.SCROLLBAR_W - (2 + T.PAD_PANEL) - 6
-"""Wrapping width for the explanatory notes. The arithmetic, once, in order:
-the column is 300 wide; the scroll bar is laid out beside the viewport and
-takes its 8 px out of it, leaving 292; the body's own margins take 2 and 8,
-leaving a 282 px content box; and 6 px of slack keeps the longest note off the
-edge. SCROLLBAR_W appears ONCE -- it used to be subtracted here and reserved
-again as a right margin, which made the body 2 px wider than the viewport it
-sits in and clipped the right edge of every row."""
-
+NOTE_WIDTH = T.CONSTANTS_WIDTH - T.SCROLLBAR_W - 2 * T.CARD_INSET - 12
 MARK = "●"
-"""The modified bullet. Drawn transparent when unmodified rather than omitted,
-so the name column never shifts as values change."""
 
 
 def _note(text: str) -> QLabel:
-    """A wrapped explanatory line.
-
-    Qt does not propagate a word-wrapped QLabel's height-for-width through a
-    QScrollArea's layout, so the label reports a single line's height and the
-    next widget is laid out on top of it. Measuring the wrapped text and
-    setting that as a minimum is the fix.
-    """
+    """A wrapped line. Qt does not pass a wrapped QLabel's height through a
+    scroll area, so the wrapped height is measured and set as a minimum."""
     lab = QLabel(text)
     lab.setObjectName("note")
     lab.setWordWrap(True)
@@ -94,16 +59,6 @@ def _note(text: str) -> QLabel:
 
 
 def _value(text: str) -> QLabel:
-    """A read-only value in the field column.
-
-    Same padding as the editable field beside it, so both kinds of row put
-    their last digit on one right edge. FIELD_W is a MINIMUM, not a fixed
-    width: half the live block and three plant rows carry a composite
-    "a / b" value that is wider than a single number, and a fixed field
-    clipped those from the left -- "149.1 / 144.5" arrived as ". / 144.5",
-    which is worse than an unaligned column because it is wrong. A wide value
-    takes the space from the stretch in the middle of the row instead.
-    """
     lab = QLabel(text)
     lab.setObjectName("value")
     lab.setMinimumWidth(T.FIELD_W)
@@ -113,13 +68,8 @@ def _value(text: str) -> QLabel:
 
 
 class SectionHead(QWidget):
-    """A section title, with the space above it and the rule that starts it.
-
-    A header equidistant from the block above and its own rows belongs to
-    neither, which is what made five sections read as one run. The space above
-    is roughly three times the space below, and a hairline marks where the
-    previous section ended.
-    """
+    """A section title with a hairline above it and more space above than
+    below, so it belongs to the rows beneath it."""
 
     def __init__(self, title: str, first: bool = False, parent=None):
         super().__init__(parent)
@@ -129,7 +79,6 @@ class SectionHead(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0 if first else T.GAP_SECTION_BEFORE,
                              0, T.GAP_SECTION_AFTER)
-        v.setSpacing(0)
         self.label = QLabel()
         self.label.setObjectName("sectionTitle")
         self.label.setTextFormat(Qt.TextFormat.RichText)
@@ -137,34 +86,27 @@ class SectionHead(QWidget):
         self._refresh()
 
     def set_detail(self, detail: str) -> None:
-        """Whose numbers these are. The column never said, and the artboard's
-        headers read "Controller -- constant acceleration" all along."""
         self.detail = detail
         self._refresh()
 
     def _refresh(self) -> None:
-        text = f'<span style="color:{T.TEXT_2}">{self.title.upper()}</span>'
+        text = self.title.upper()
         if self.detail:
-            text += f'<span style="color:{T.TEXT_3}"> — {self.detail}</span>'
+            text += (f'<span style="color:{T.TEXT_2}; font-weight:500">'
+                     f'  {self.detail}</span>')
         self.label.setText(text)
 
     def paintEvent(self, event) -> None:
-        if not self.rule:
-            return
-        q = QPainter(self)
-        q.setPen(QPen(QColor(T.INK_FAINT), 1))
-        y = int(T.GAP_SECTION_BEFORE / 2)
-        q.drawLine(0, y, self.width(), y)
-        q.end()
+        if self.rule:
+            q = QPainter(self)
+            q.setPen(QPen(QColor(T.BORDER), 1))
+            y = T.GAP_SECTION_BEFORE // 2
+            q.drawLine(0, y, self.width(), y)
+            q.end()
 
 
 class Row(QWidget):
-    """One constant: marker, name, baseline, field, unit.
-
-    The marker and the inline baseline are what keep a long list legible once
-    you have been tuning a while -- without them you cannot tell an edited value
-    from a default, or remember what the default was.
-    """
+    """One value: modified marker, name, baseline, field, unit."""
 
     def __init__(self, label: str, control: QWidget, unit: str = "",
                  baseline: float | None = None, fmt: str = "{:g}",
@@ -180,26 +122,21 @@ class Row(QWidget):
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(5)
-
         self.mark = QLabel(MARK)
         self.mark.setFixedWidth(9)
-        h.addWidget(self.mark)
-
         self.name = QLabel(label)
         self.name.setObjectName("label")
-        h.addWidget(self.name)
-        h.addStretch(1)
-
         self.base = QLabel("")
         self.base.setObjectName("baseline")
-        h.addWidget(self.base)
-        h.addWidget(control)
-
         self.unit = QLabel(unit)
         self.unit.setObjectName("unit")
         self.unit.setFixedWidth(T.UNIT_W)
+        h.addWidget(self.mark)
+        h.addWidget(self.name)
+        h.addStretch(1)
+        h.addWidget(self.base)
+        h.addWidget(control)
         h.addWidget(self.unit)
-
         self.set_modified(False)
 
     def set_modified(self, on: bool) -> None:
@@ -208,10 +145,7 @@ class Row(QWidget):
             f"color: {T.MODIFIED if on else 'transparent'};"
             f" font-size: {T.SIZE_TICK}px;")
         if on and self.baseline is not None:
-            # Shown in the same unit the field is shown in: a baseline in SI
-            # beside a field in ms is two numbers that look unrelated.
-            shown = self.fmt.format(self.baseline * self.scale)
-            self.base.setText(f"({shown})")
+            self.base.setText(f"({self.fmt.format(self.baseline * self.scale)})")
         else:
             self.base.setText("")
 
@@ -220,32 +154,9 @@ class Row(QWidget):
             self.set_modified(abs(value - self.baseline) > 1e-12)
 
 
-class ScrollFade(QWidget):
-    """The fade at the foot of the scroll viewport.
-
-    A row cut through the middle of its glyphs with nothing under it reads as
-    broken. The same row under a fade reads as scrollable, which is what it is.
-    """
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-
-    def paintEvent(self, event) -> None:
-        q = QPainter(self)
-        clear = QColor(T.SURFACE)
-        clear.setAlpha(0)
-        grad = QLinearGradient(0.0, 0.0, 0.0, float(self.height()))
-        grad.setColorAt(0.0, clear)
-        grad.setColorAt(1.0, QColor(T.SURFACE))
-        q.fillRect(self.rect(), grad)
-        q.end()
-
-
 class ConstantsPanel(QScrollArea):
     changed = Signal(str, float)
-    """Dotted name and new value: "controller.a", "drive.a_max". Emitted so the
-    window can forward it into a Command without translating anything."""
+    """Dotted name and new SI value, e.g. "drive.a_max"."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -256,12 +167,7 @@ class ConstantsPanel(QScrollArea):
 
         self._body = QWidget()
         self._v = QVBoxLayout(self._body)
-        # PAD_PANEL only. The scroll bar is not an overlay -- the sheet
-        # gives it a width and a background, not a position, so Qt lays it
-        # out beside the viewport and the handle is never painted over the
-        # unit column. Reserving SCROLLBAR_W here as well would be the width
-        # taken twice, which is what pushed the body past the viewport.
-        self._v.setContentsMargins(2, 0, T.PAD_PANEL, 2)
+        self._v.setContentsMargins(0, 0, T.PAD_PANEL, 0)
         self._v.setSpacing(0)
         self.setWidget(self._body)
 
@@ -270,64 +176,35 @@ class ConstantsPanel(QScrollArea):
         self._only_modified = False
 
         self._header()
-        # Hierarchy follows rate of change. LIVE is the only block that moves
-        # every frame, and it was the first thing to go off the bottom of the
-        # window while eight rows of PLANT that never change held the space
-        # above it.
-        self._controller_box, self._controller_head = (
-            self._section("Controller"))
-        self._scenario_box, self._scenario_head = self._section("Scenario")
-        self._drive_box, _ = self._section("Drive")
+        self._experiment_box, self._experiment_head = self._section(
+            "Experiment")
+        self._score_box, _ = self._section("Score")
         self._live_box, _ = self._section("Live")
+        self._drive_box, _ = self._section("Drive")
         self._plant_box, _ = self._section("Plant")
         self._v.addStretch(1)
 
         self._live_labels: dict[str, QLabel] = {}
         self._live_keys: list[str] = []
-
-        self._fade = ScrollFade(self.viewport())
-        bar = self.verticalScrollBar()
-        bar.rangeChanged.connect(lambda *_: self._place_fade())
-
-    # -- viewport ---------------------------------------------------------
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._place_fade()
-
-    def _place_fade(self) -> None:
-        vp = self.viewport()
-        self._fade.setGeometry(0, vp.height() - T.FADE_H,
-                               vp.width(), T.FADE_H)
-        self._fade.setVisible(self.verticalScrollBar().maximum() > 0)
-        self._fade.raise_()
+        self._score_labels: dict[tuple[str, str], QLabel] = {}
+        self._score_keys: list = []
+        self.set_score([])
 
     # -- header -----------------------------------------------------------
 
     def _header(self) -> None:
         bar = QWidget()
         h = QHBoxLayout(bar)
-        h.setContentsMargins(0, 2, 0, 0)
+        h.setContentsMargins(0, 0, 0, 8)
         h.setSpacing(4)
-
-        self.filter_btn = NeumorphicButton("modified",
-                                           offset=T.SHADOW_CTRL,
-                                           padding=(7, 4))
+        self.filter_btn = button("modified",
+                                 tip="Show only values changed from default")
         self.filter_btn.setCheckable(True)
-        self.filter_btn.setToolTip("Show only values changed from their default")
         self.filter_btn.toggled.connect(self._set_filter)
-
-        self.copy_btn = NeumorphicButton("copy", offset=T.SHADOW_CTRL,
-                                         padding=(7, 4))
-        self.copy_btn.setToolTip(
-            "Copy the modified values as Python, to paste into params.py")
+        self.copy_btn = button("copy", tip="Copy modified values as Python")
         self.copy_btn.clicked.connect(self.copy_modified)
-
-        self.reset_btn = NeumorphicButton("reset", offset=T.SHADOW_CTRL,
-                                          padding=(7, 4))
-        self.reset_btn.setToolTip("Return every value to its default")
+        self.reset_btn = button("reset", tip="Return every value to default")
         self.reset_btn.clicked.connect(self.reset_modified)
-
         h.addStretch(1)
         for b in (self.filter_btn, self.copy_btn, self.reset_btn):
             h.addWidget(b)
@@ -342,8 +219,8 @@ class ConstantsPanel(QScrollArea):
             row.setVisible(row.modified or not self._only_modified)
 
     def reset_modified(self) -> None:
-        """Emit each modified value back at its baseline. Reuses the ordinary
-        edit path, so a reset reaches the source exactly as a keystroke does."""
+        """Emit each modified value back at its baseline, down the ordinary
+        edit path."""
         for name, row in list(self._rows.items()):
             if row.modified and row.baseline is not None:
                 self.changed.emit(name, float(row.baseline))
@@ -354,8 +231,6 @@ class ConstantsPanel(QScrollArea):
         return "\n".join(lines) if lines else "# nothing modified"
 
     def copy_modified(self) -> None:
-        """FTC's Save writes to the robot. Here params.py is the source of
-        truth, so the equivalent is a snippet to paste into it."""
         QApplication.clipboard().setText(self.modified_snippet())
 
     # -- scaffolding ------------------------------------------------------
@@ -372,14 +247,10 @@ class ConstantsPanel(QScrollArea):
     def _clear(self, box: QVBoxLayout, prefix: str | None = None) -> None:
         while box.count():
             item = box.takeAt(0)
-            if item is None:
-                continue
-            w = item.widget()
+            w = item.widget() if item is not None else None
             if w is not None:
-                # setParent(None) BEFORE deleteLater: deletion is deferred to
-                # the event loop, and until it happens a widget removed from a
-                # layout still paints at its last geometry -- which shows up as
-                # a discarded row drawn on top of a live one.
+                # setParent(None) first: until deleteLater runs, a removed
+                # widget still paints at its old geometry.
                 w.setParent(None)
                 w.deleteLater()
         if prefix:
@@ -387,12 +258,8 @@ class ConstantsPanel(QScrollArea):
                 del self._rows[key]
 
     def _spin(self, name: str, lo: float, hi: float, step: float,
-              value: float, decimals: int = 2,
-              scale: float = 1.0) -> FlatSpinBox:
-        """A flat field. The suffix lives in the row's unit column instead of
-        inside the box, which is what stops `m/s³` losing its exponent and the
-        stepper arrows landing on top of the glyph."""
-        s = FlatSpinBox()
+              value: float, decimals: int = 2, scale: float = 1.0) -> SpinBox:
+        s = SpinBox()
         s.setRange(lo, hi)
         s.setSingleStep(step)
         s.setDecimals(decimals)
@@ -421,40 +288,51 @@ class ConstantsPanel(QScrollArea):
 
     # -- content ----------------------------------------------------------
 
-    def set_controller(self, entry: Entry, values: dict[str, float]) -> None:
-        """Build the controller's widgets from what it declares about itself."""
-        self._clear(self._controller_box, "controller.")
-        self._controller_head.set_detail(entry.label)
-        if entry.error:
-            self._controller_box.addWidget(_note(entry.error))
-            return
-        if not entry.params:
-            lab = QLabel("No parameters.")
-            lab.setObjectName("note")
-            self._controller_box.addWidget(lab)
-            return
-        for spec in entry.params:
-            name = f"controller.{spec.name}"
-            value = values.get(spec.name, spec.default)
-            decimals = 3 if spec.step < 0.1 else 2
-            spin = self._spin(name, spec.lo, spec.hi, spec.step, value,
-                              decimals)
-            self._add(self._controller_box, name, spec.label, spin,
-                      spec.default, value, spec.unit)
-        self._apply_filter()
+    def set_experiment(self, exp: Experiment) -> None:
+        self._clear(self._experiment_box)
+        self._experiment_head.set_detail(exp.label)
+        s0 = exp.start
+        for label, val, unit in (
+            ("θ₁ start", f"{math.degrees(s0[1]):.2f}", "deg"),
+            ("θ₂ start", f"{math.degrees(s0[2]):.2f}", "deg"),
+            ("x start", f"{s0[0]:.3f}", "m"),
+            ("t max", f"{exp.t_max:.2f}", "s"),
+        ):
+            self._experiment_box.addWidget(Row(label, _value(val), unit))
+        if exp.note:
+            self._experiment_box.addWidget(_note(" ".join(exp.note.split())))
 
-    def set_scenario(self, sc: Scenario) -> None:
-        self._clear(self._scenario_box)
-        self._scenario_head.set_detail(sc.label)
-        rows = (
-            ("θ₁", f"{math.degrees(sc.s0[1]):.2f}", "deg"),
-            ("θ₂", f"{math.degrees(sc.s0[2]):.2f}", "deg"),
-            ("x", f"{sc.s0[0]:.3f}", "m"),
-            ("duration", f"{sc.t_end:.2f}", "s"),
-        )
-        for label, val, unit in rows:
-            self._scenario_box.addWidget(Row(label, _value(val), unit))
-        self._scenario_box.addWidget(_note(sc.note))
+    def set_score(self, scores: list[Score] | str) -> None:
+        """Whole run first, then one block per segment. A string is shown as
+        a note (no run yet, or the experiment's score function raised).
+        Widgets are rebuilt only when the set of rows changes."""
+        if isinstance(scores, str) or not scores:
+            text = scores or "Scored live once a run starts."
+            if self._score_keys != [text]:
+                self._clear(self._score_box)
+                self._score_labels.clear()
+                self._score_box.addWidget(_note(text))
+                self._score_keys = [text]
+            return
+        blocks = [(s.label, s.rows()) for s in scores]
+        keys = [(lab, [r[0] for r in rows]) for lab, rows in blocks]
+        if keys != self._score_keys:
+            self._clear(self._score_box)
+            self._score_labels.clear()
+            for lab, rows in blocks:
+                sub = QLabel(lab)
+                sub.setObjectName("label")
+                sub.setStyleSheet("font-weight: 600; padding-top: 6px;")
+                self._score_box.addWidget(sub)
+                for name, val, unit in rows:
+                    w = _value(val)
+                    self._score_labels[(lab, name)] = w
+                    self._score_box.addWidget(Row(name, w, unit))
+            self._score_keys = keys
+            return
+        for lab, rows in blocks:
+            for name, val, _ in rows:
+                self._score_labels[(lab, name)].setText(val)
 
     def set_params(self, p: Params, substeps: int) -> None:
         base = Params().drive
@@ -463,17 +341,16 @@ class ConstantsPanel(QScrollArea):
         for field, label, unit, lo, hi, step, scale, dec in DRIVE_FIELDS:
             name = f"drive.{field}"
             value = getattr(d, field)
-            spin = self._spin(name, lo, hi, step, value, dec, scale)
-            self._add(self._drive_box, name, label, spin,
+            self._add(self._drive_box, name, label,
+                      self._spin(name, lo, hi, step, value, dec, scale),
                       getattr(base, field), value, unit, scale=scale)
 
-        slip = FlatCheck()
+        slip = Check()
         slip.setChecked(d.slip_enable)
         slip.toggled.connect(
             lambda v: self._edited("drive.slip_enable", float(bool(v))))
         self._add(self._drive_box, "drive.slip_enable", "slip", slip,
-                  float(base.slip_enable), float(d.slip_enable), "",
-                  "{:.0f}")
+                  float(base.slip_enable), float(d.slip_enable), "", "{:.0f}")
 
         for label, val, unit in (
             ("τ budget", f"{d.tau_budget * 1e3:.1f}", "mN·m"),
@@ -485,7 +362,7 @@ class ConstantsPanel(QScrollArea):
 
         self._clear(self._plant_box)
         e = p.effective()
-        plant = (
+        for label, val, unit in (
             ("m_cart", f"{e['m_cart']:.3f}", "kg"),
             ("m_rotor", f"{e['m_rotor']:.3f}", "kg"),
             ("m₁ / m₂", f"{e['m1']:.3f} / {e['m2']:.3f}", "kg"),
@@ -495,24 +372,22 @@ class ConstantsPanel(QScrollArea):
             ("I₂", f"{e['I2']:.2e}", "kg·m²"),
             ("g", f"{e['g']:.3f}", "m/s²"),
             ("rail length", f"{p.nominal.rail_len * 1e3:.0f}", "mm"),
-        )
-        for label, val, unit in plant:
+        ):
             self._plant_box.addWidget(Row(label, _value(val), unit))
         self._plant_box.addWidget(_note("Measured quantities. Edit in params.py."))
         self._apply_filter()
 
     def set_live(self, rows: list[tuple[str, str, str]]) -> None:
-        """Called every frame, so the widgets are built once and only their text
-        changes afterwards. Rebuilding them at 50 Hz churns deleteLater and
-        drags the scroll position with it."""
+        """Called every frame: widgets are built once, then only their text
+        changes."""
         keys = [label for label, _, _ in rows]
         if keys != self._live_keys:
             self._clear(self._live_box)
             self._live_labels.clear()
             for label, val, unit in rows:
-                widget = _value(val)
-                self._live_labels[label] = widget
-                self._live_box.addWidget(Row(label, widget, unit))
+                w = _value(val)
+                self._live_labels[label] = w
+                self._live_box.addWidget(Row(label, w, unit))
             self._live_keys = keys
             return
         for label, val, _ in rows:
