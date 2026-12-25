@@ -8,9 +8,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from dpc.experiments import EXPERIMENTS  # noqa: E402
+from dpc.fidelity import PRESETS  # noqa: E402
 from dpc.model import ModelConfig  # noqa: E402
 from dpc.model import build as build_model  # noqa: E402
-from dpc.ui.app import Dashboard  # noqa: E402
+from dpc.ui.app import SCORE_EVERY, Dashboard  # noqa: E402
 
 M = build_model(ModelConfig())
 
@@ -28,38 +30,130 @@ def dash(qapp):
     d.close()
 
 
+def _ticks(dash, n: int, dt: float = 0.02) -> None:
+    for _ in range(n):
+        dash.tick(dt=dt)
+
+
 def test_window_assembles_with_every_panel(dash):
-    for name in ("selectors", "animation", "transport", "plots", "constants"):
+    for name in ("experiments", "animation", "view3d", "transport", "plots",
+                 "constants"):
         assert getattr(dash, name) is not None
 
 
-def test_the_selectors_are_populated_from_discovery(dash):
-    assert dash.selectors.controller_count >= 2
-    assert dash.selectors.scenario_count >= 4
+def test_the_selector_lists_every_experiment(dash):
+    combo = dash.experiments.experiment
+    assert combo.count() == len(EXPERIMENTS)
+    assert {combo.itemData(i) for i in range(combo.count())} == set(EXPERIMENTS)
 
 
-def test_running_then_ticking_produces_samples(dash):
+def test_nothing_runs_before_run_is_pressed(dash):
+    _ticks(dash, 10)
+    assert len(dash.buffer) == 0
+
+
+def test_selecting_an_experiment_and_running_produces_samples(dash):
+    combo = dash.experiments.experiment
+    combo.setCurrentIndex(combo.count() - 1)
+    exp = dash.experiments.current
     dash.run()
-    for _ in range(20):
-        dash.tick(dt=0.02)
+    _ticks(dash, 20)
+    assert dash.loaded is exp
     assert len(dash.buffer) > 0
+    assert dash.t_end == exp.t_max
 
 
 def test_the_cursor_never_runs_past_the_head(dash):
-    """The solver can fall behind the wall clock; drawing ahead of what exists
-    would show a frozen frame while the clock kept counting."""
     dash.run()
-    for _ in range(20):
-        dash.tick(dt=0.02)
+    _ticks(dash, 20)
     assert dash.play_head <= dash.buffer.t_head + 1e-9
 
 
+def test_stop_ends_the_run(dash):
+    dash.run()
+    _ticks(dash, 10)
+    dash.stop()
+    n = len(dash.buffer)
+    _ticks(dash, 20)
+    assert dash.source.done
+    assert len(dash.buffer) == n
+    assert dash.transport.status.text() == "stopped"
+    assert not dash.experiments.stop.isEnabled()
+
+
+def test_restart_returns_to_zero_with_a_fresh_tree(dash):
+    dash.run()
+    _ticks(dash, 30)
+    old_root = dash.source.loop._sched.root
+    dash.restart()
+    assert len(dash.buffer) == 0
+    assert dash.play_head == 0.0
+    assert dash.source.loop._sched.root is not old_root
+    _ticks(dash, 5)
+    assert dash.buffer.window(0.0, 1.0)["t"][0] == pytest.approx(0.0)
+
+
+def test_restart_after_stop_runs_again(dash):
+    dash.run()
+    _ticks(dash, 10)
+    dash.stop()
+    dash.restart()
+    _ticks(dash, 10)
+    assert not dash.source.done
+    assert len(dash.buffer) > 0
+
+
+def test_toggling_fidelity_changes_the_source_and_restarts(dash):
+    dash.run()
+    _ticks(dash, 30)
+    dash.experiments.fidelity.selected.emit(1)
+    assert dash.source.fidelity == PRESETS["hardware"]
+    assert len(dash.buffer) == 0
+    _ticks(dash, 30)
+    w = dash.buffer.window(0.0, dash.buffer.t_head)
+    assert (w["x_hat"] != w["truth"]).any(), "hardware estimates, not truth"
+    dash.set_fidelity("ideal")
+    assert dash.source.fidelity == PRESETS["ideal"]
+
+
+def test_the_score_section_populates(dash):
+    dash.run()
+    _ticks(dash, SCORE_EVERY * 3)
+    labels = dash.constants._score_labels
+    assert ("whole run", "settle time") in labels
+    assert labels[("whole run", "max cart travel")].text() != ""
+
+
+def test_a_score_function_that_raises_is_shown_not_fatal(dash, monkeypatch):
+    from dataclasses import replace
+
+    def boom(log):
+        raise ValueError("nope")
+
+    dash.run()
+    monkeypatch.setattr(dash, "loaded", replace(dash.loaded, score=boom))
+    _ticks(dash, SCORE_EVERY * 2)
+    assert dash.constants._score_keys[0].startswith("score() raised")
+
+
+def test_the_3d_view_takes_samples_when_shown(dash, monkeypatch):
+    seen = []
+    monkeypatch.setattr(dash.view3d, "show_sample",
+                        lambda s, p: seen.append(s))
+    dash.run()
+    _ticks(dash, 5)
+    assert seen == []
+    dash.view_toggle.selected.emit(1)
+    _ticks(dash, 5)
+    assert dash.views.currentWidget() is dash.view3d
+    assert seen and seen[-1] is not None
+
+
 def test_editing_a_constant_reaches_the_source(dash):
-    """The command path the hardware link will use, exercised on every edit."""
+    dash.set_fidelity("hardware")
     dash.run()
     dash.constants.changed.emit("drive.a_max", 1.0)
-    for _ in range(40):
-        dash.tick(dt=0.02)
+    _ticks(dash, 40)
     w = dash.buffer.window(0.0, dash.buffer.t_head)
     assert len(w["a_del"]) > 0
     assert max(abs(w["a_del"])) <= 1.0 + 1e-6
@@ -67,10 +161,8 @@ def test_editing_a_constant_reaches_the_source(dash):
 
 def test_scrubbing_back_reviews_history_without_resimulating(dash):
     dash.run()
-    for _ in range(30):
-        dash.tick(dt=0.02)
-    head = dash.buffer.t_head
-    n = len(dash.buffer)
+    _ticks(dash, 30)
+    head, n = dash.buffer.t_head, len(dash.buffer)
     dash._on_scrub(head / 2.0)
     assert dash.play_head == pytest.approx(head / 2.0)
     assert len(dash.buffer) == n
@@ -78,12 +170,10 @@ def test_scrubbing_back_reviews_history_without_resimulating(dash):
 
 def test_a_paused_dashboard_computes_nothing(dash):
     dash.run()
-    for _ in range(10):
-        dash.tick(dt=0.02)
+    _ticks(dash, 10)
     n = len(dash.buffer)
     dash._on_play(False)
-    for _ in range(30):
-        dash.tick(dt=0.02)
+    _ticks(dash, 30)
     assert len(dash.buffer) == n
 
 
@@ -95,14 +185,3 @@ def test_the_run_ends_and_says_so(dash):
             break
     assert dash.source.done
     assert dash.transport.status.text() == "done"
-
-
-def test_a_failed_controller_cannot_be_run(dash, monkeypatch):
-    """Listed so a typo is diagnosable, inert so it cannot be started."""
-    from dpc.controllers.registry import Entry
-    monkeypatch.setattr(type(dash.selectors), "controller_entry",
-                        property(lambda self: Entry(key="x", label="x",
-                                                    error="boom")))
-    dash.run()
-    assert dash.transport.status.text() == "controller failed to load"
-    assert len(dash.buffer) == 0

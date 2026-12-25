@@ -12,14 +12,12 @@ allocates on every repaint, which is what makes a live plot stutter.
 
 All the chrome is the card's, not pyqtgraph's. The title lives in the card
 header, the key lives in a swatch row under the plot, and the plot area holds
-nothing but the data and a horizontal grid -- a boxed legend floating over a
-well is a shape this language has nowhere else, and in a live run it sits
-exactly on the end of the trace, which is the part you are watching.
+nothing but the data and a horizontal grid -- a boxed legend floating over the
+plot would sit exactly on the end of the trace, the part you are watching.
 """
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QWidget
 
@@ -27,7 +25,7 @@ from dpc.params import Params
 from dpc.ui import theme as T
 from dpc.ui.panels.card import card
 
-pg.setConfigOption("background", T.SURFACE_SUNKEN)
+pg.setConfigOption("background", T.SURFACE)
 pg.setConfigOption("foreground", T.TEXT_3)
 pg.setConfigOption("antialias", True)
 
@@ -123,9 +121,8 @@ class _Plot(pg.PlotWidget):
 
         for name in ("bottom", "left"):
             axis = self.getAxis(name)
-            # No axis line. The old BORDER pen measured 1.14:1 on the well, so
-            # the frame was drawn and never seen; a grid you can follow is a
-            # better answer than a frame you cannot.
+            # No axis line: the card's hairline is the frame, the grid the
+            # reference.
             axis.setPen(pg.mkPen(color=(0, 0, 0, 0)))
             axis.setTickPen(pg.mkPen(T.GRID, width=1))
             axis.setTextPen(T.TEXT_3)
@@ -184,6 +181,12 @@ def _peak(values) -> float:
     return float(np.max(np.abs(finite))) if finite.size else 0.0
 
 
+def _differs(a: np.ndarray, b: np.ndarray) -> bool:
+    d = np.abs(a[:, :3] - b[:, :3])
+    d = d[np.isfinite(d)]
+    return bool(d.size) and float(d.max()) > 1e-9
+
+
 class PlotPanel(QWidget):
     """The 2x2 grid. Renders what it is handed and computes nothing."""
 
@@ -201,8 +204,10 @@ class PlotPanel(QWidget):
         # Two or more series are never distinguished by colour alone, and a
         # threshold is a series as far as the key is concerned.
         self.key_angles = LegendRow(((T.TH1, "θ₁", False),
-                                     (T.TH2, "θ₂", False)))
+                                     (T.TH2, "θ₂", False),
+                                     (T.TEXT_3, "estimate", True)))
         self.key_cart = LegendRow(((T.X_TRUE, "true", False),
+                                   (T.X_TRUE, "estimate", True),
                                    (T.X_COUNT, "step count", True),
                                    (T.LIMIT, "rail ends", True)))
         self.key_accel = LegendRow(((T.A_CMD, "commanded", False),
@@ -211,9 +216,6 @@ class PlotPanel(QWidget):
         self.key_torque = LegendRow(((T.TAU, "τ motor", False),
                                      (T.LIMIT, "budget", True)))
 
-        # Each plot is its own raised card sitting on the page, rather than
-        # four plots inside one card: nesting a raised surface in a raised
-        # surface of the same colour cancels both.
         for col, (title, unit, plot, key) in enumerate((
             ("Link angles", "deg", self.angles, self.key_angles),
             ("Cart position", "m", self.cart, self.key_cart),
@@ -225,8 +227,11 @@ class PlotPanel(QWidget):
 
         self.c_th1 = self.angles.plot(pen=_pen(T.TH1))
         self.c_th2 = self.angles.plot(pen=_pen(T.TH2))
+        self.c_th1_hat = self.angles.plot(pen=_pen(T.TH1, dash=True))
+        self.c_th2_hat = self.angles.plot(pen=_pen(T.TH2, dash=True))
 
         self.c_xtrue = self.cart.plot(pen=_pen(T.X_TRUE))
+        self.c_xhat = self.cart.plot(pen=_pen(T.X_TRUE, dash=True))
         self.c_xcount = self.cart.plot(pen=_pen(T.X_COUNT, dash=True))
         self.l_xpos = self.cart.limit_line()
         self.l_xneg = self.cart.limit_line()
@@ -257,12 +262,13 @@ class PlotPanel(QWidget):
 
         # The key names the number, not just the colour: "budget" alone is one
         # more thing to go and look up.
-        self.key_cart.set_text(2, f"rail ±{p.x_lim * 1e3:.0f} mm")
+        self.key_cart.set_text(3, f"rail ±{p.x_lim * 1e3:.0f} mm")
         self.key_accel.set_text(2, f"a_max ±{p.drive.a_max:g}")
         self.key_torque.set_text(1, f"budget ±{tau_mnm:.0f}")
 
     def clear_traces(self) -> None:
-        for curve in (self.c_th1, self.c_th2, self.c_xtrue, self.c_xcount,
+        for curve in (self.c_th1, self.c_th2, self.c_th1_hat, self.c_th2_hat,
+                      self.c_xtrue, self.c_xhat, self.c_xcount,
                       self.c_acmd, self.c_adel, self.c_tau):
             curve.setData([], [])
         for plot in (self.cart, self.accel, self.torque):
@@ -274,16 +280,29 @@ class PlotPanel(QWidget):
             self.clear_traces()
             return
 
-        self.c_th1.setData(t, np.degrees(w["th1"]))
-        self.c_th2.setData(t, np.degrees(w["th2"]))
-
-        truth = w["truth"]
-        # All-NaN means hardware: there is no true position to draw, so the
-        # trace simply does not appear. No branch anywhere else.
-        if truth.size and not np.isnan(truth[:, 0]).all():
+        truth, x_hat = w["truth"], w["x_hat"]
+        # All-NaN truth means real hardware: no true state exists, so the
+        # solid traces fall back to the measurement and the estimate is the
+        # only other thing to show.
+        has_truth = truth.size and not np.isnan(truth[:, 0]).all()
+        if has_truth:
+            self.c_th1.setData(t, np.degrees(truth[:, 1]))
+            self.c_th2.setData(t, np.degrees(truth[:, 2]))
             self.c_xtrue.setData(t, truth[:, 0])
         else:
+            self.c_th1.setData(t, np.degrees(w["th1"]))
+            self.c_th2.setData(t, np.degrees(w["th2"]))
             self.c_xtrue.setData([], [])
+
+        # The estimate only earns a trace when it differs from truth, which
+        # is the hardware toggle; under Ideal it would sit exactly on top.
+        if has_truth and _differs(x_hat, truth):
+            self.c_th1_hat.setData(t, np.degrees(x_hat[:, 1]))
+            self.c_th2_hat.setData(t, np.degrees(x_hat[:, 2]))
+            self.c_xhat.setData(t, x_hat[:, 0])
+        else:
+            for c in (self.c_th1_hat, self.c_th2_hat, self.c_xhat):
+                c.setData([], [])
         self.c_xcount.setData(t, w["x_count"])
 
         self.c_acmd.setData(t, w["a_cmd"])

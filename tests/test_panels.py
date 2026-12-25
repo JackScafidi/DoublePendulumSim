@@ -44,7 +44,7 @@ def test_the_vertical_fit_puts_the_top_of_the_extent_on_the_padding(panel):
     two paddings -- any other placement is height spent on nothing."""
     p = Params()
     lo, hi = panel._extent(p)
-    k, cx, cy = panel._scale(p)
+    k, _, cy = panel._scale(p)
 
     sx = (panel.width() - 2 * PAD_X) / (2 * (p.x_lim + 0.06))
     assert k < sx, "this fixture is meant to be height-bound"
@@ -97,7 +97,7 @@ def test_every_threshold_entry_in_the_key_names_its_value(qapp):
     """"budget" alone is one more thing to go and look up."""
     plots = PlotPanel()
     plots.set_limits(Params())
-    assert plots.key_cart.labels[2].text() == (
+    assert plots.key_cart.labels[3].text() == (
         f"rail ±{Params().x_lim * 1000:.0f} mm")
     assert plots.key_accel.labels[2].text() == "a_max ±10"
     assert plots.key_torque.labels[1].text() == "budget ±200"
