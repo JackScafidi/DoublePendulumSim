@@ -71,12 +71,12 @@ def test_the_rail_is_drawn_at_exactly_the_rail_length(panel):
 
 def test_the_cart_is_drawn_at_its_real_length_until_it_would_vanish(qapp):
     p = Params()
-    k = 4000.0                        # 0.09 m -> 360 px, well above the floor
+    k = 4000.0  # 0.09 m -> 360 px, well above the floor
     rect = AnimationPanel._cart_rect(QPointF(0.0, 0.0), p, k)
     assert rect.width() == pytest.approx(p.nominal.cart_len * k)
     assert rect.height() == pytest.approx(rect.width() * T.CART_ASPECT)
 
-    k = 100.0                         # 0.09 m -> 9 px, below the floor
+    k = 100.0  # 0.09 m -> 9 px, below the floor
     small = AnimationPanel._cart_rect(QPointF(0.0, 0.0), p, k)
     assert small.width() == pytest.approx(T.CART_MIN_W)
 
@@ -94,11 +94,10 @@ def test_the_horizon_step_climbs_a_1_2_5_ladder(panel):
 
 
 def test_every_threshold_entry_in_the_key_names_its_value(qapp):
-    """"budget" alone is one more thing to go and look up."""
+    """ "budget" alone is one more thing to go and look up."""
     plots = PlotPanel()
     plots.set_limits(Params())
-    assert plots.key_cart.labels[3].text() == (
-        f"rail ±{Params().x_lim * 1000:.0f} mm")
+    assert plots.key_cart.labels[3].text() == (f"rail ±{Params().x_lim * 1000:.0f} mm")
     assert plots.key_accel.labels[2].text() == "a_max ±10"
     assert plots.key_torque.labels[1].text() == "budget ±200"
 
@@ -116,9 +115,9 @@ def test_the_y_range_never_shrinks_back_inside_a_run(qapp):
     spiked = accel._vb.viewRange()[1][1]
     assert spiked > settled
 
-    accel.fit(0.5)                    # the transient has left the window
+    accel.fit(0.5)  # the transient has left the window
     assert accel._vb.viewRange()[1][1] == pytest.approx(spiked)
 
-    plots.clear_traces()              # a new run starts a new envelope
+    plots.clear_traces()  # a new run starts a new envelope
     accel.fit(0.5)
     assert accel._vb.viewRange()[1][1] == pytest.approx(settled)

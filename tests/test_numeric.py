@@ -73,12 +73,13 @@ def test_rotor_adds_inertia_but_no_weight():
 
 
 def test_a_tilted_rail_pulls_the_cart_downhill():
-    tilted = Params(phi=0.26)          # about 15 degrees
+    tilted = Params(phi=0.26)  # about 15 degrees
     assert accel(M, np.zeros(6), 0.0, tilted)[0] < 0
 
 
 def test_viscous_friction_opposes_cart_motion():
     from dpc.params import Friction
+
     damped = Params(fric=Friction(b_cart=5.0))
     moving = np.array([0.0, 0.0, 0.0, 1.0, 0.0, 0.0])
     assert accel(M, moving, 0.0, damped)[0] < 0

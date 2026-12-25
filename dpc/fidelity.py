@@ -81,9 +81,17 @@ class Fidelity:
         out = p
         if not self.motor_limits:
             inf = float("inf")
-            out = replace(out, drive=replace(
-                out.drive, a_max=inf, v_max=inf, jerk_max=inf, tau_lag=0.0,
-                slip_enable=False))
+            out = replace(
+                out,
+                drive=replace(
+                    out.drive,
+                    a_max=inf,
+                    v_max=inf,
+                    jerk_max=inf,
+                    tau_lag=0.0,
+                    slip_enable=False,
+                ),
+            )
         if self.ts is not None:
             out = replace(out, ctrl=replace(out.ctrl, ts=self.ts))
         return out
@@ -94,8 +102,8 @@ IDEAL = Fidelity()
 HARDWARE = Fidelity(
     name="hardware",
     estimator="finite_difference",
-    encoder_cpr=4096,           # PLACEHOLDER: AS5600-class 12-bit encoder
-    angle_noise_std=2e-4,       # PLACEHOLDER: about a third of one count
+    encoder_cpr=4096,  # PLACEHOLDER: AS5600-class 12-bit encoder
+    angle_noise_std=2e-4,  # PLACEHOLDER: about a third of one count
     motor_limits=True,
     delay_ticks=1,
 )

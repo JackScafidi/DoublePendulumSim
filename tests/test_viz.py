@@ -4,11 +4,11 @@ matplotlib.use("Agg")
 
 import numpy as np  # noqa: E402
 
-from dpc.model import ModelConfig, build  # noqa: E402
-from dpc.params import Params  # noqa: E402
 from dpc.commands import Hold  # noqa: E402
 from dpc.fidelity import Fidelity  # noqa: E402
 from dpc.loop import run  # noqa: E402
+from dpc.model import ModelConfig, build  # noqa: E402
+from dpc.params import Params  # noqa: E402
 from dpc.simulate import simulate  # noqa: E402
 from dpc.viz import plot_run, plot_trajectory  # noqa: E402
 
@@ -19,8 +19,14 @@ P = Params()
 
 
 def _run():
-    return simulate(M, np.array([0.0, 2.5, 2.7, 0.0, 0.0, 0.0]),
-                    lambda t, s: 0.0, t_end=1.0, dt=1e-3, p=P)
+    return simulate(
+        M,
+        np.array([0.0, 2.5, 2.7, 0.0, 0.0, 0.0]),
+        lambda t, s: 0.0,
+        t_end=1.0,
+        dt=1e-3,
+        p=P,
+    )
 
 
 def test_plot_returns_a_four_panel_figure():
@@ -43,8 +49,9 @@ def test_plot_works_without_a_title():
 
 
 def _run_closed():
-    return run(M, np.array([0.0, np.pi, np.pi, 0.0, 0.0, 0.0]),
-               Hold(1.0), P, t_end=0.05)
+    return run(
+        M, np.array([0.0, np.pi, np.pi, 0.0, 0.0, 0.0]), Hold(1.0), P, t_end=0.05
+    )
 
 
 def test_plot_run_builds_four_panels():

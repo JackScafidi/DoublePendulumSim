@@ -15,8 +15,7 @@ TS = 1e-3
 REST = np.zeros(6)
 
 
-RELAXED = Drive(a_max=1e6, v_max=1e6, jerk_max=1e12, tau_lag=0.0,
-                slip_enable=False)
+RELAXED = Drive(a_max=1e6, v_max=1e6, jerk_max=1e12, tau_lag=0.0, slip_enable=False)
 """Every limit wound out of the way. A test reinstates only the one it is
 about, so a failure names one stage of the motor model."""
 

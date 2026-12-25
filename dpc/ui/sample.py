@@ -87,8 +87,17 @@ class SampleBuffer:
     scrub bar works over both.
     """
 
-    __slots__ = ("_n", "_cap", "_cols", "_truth", "_mode", "_slipped",
-                 "_pinned", "_xhat", "_ref")
+    __slots__ = (
+        "_n",
+        "_cap",
+        "_cols",
+        "_truth",
+        "_mode",
+        "_slipped",
+        "_pinned",
+        "_xhat",
+        "_ref",
+    )
 
     def __init__(self, capacity: int = 4096):
         self._n = 0
@@ -115,7 +124,7 @@ class SampleBuffer:
             self._cols[name] = np.resize(arr, self._cap)
         for name in ("_truth", "_xhat", "_ref"):
             grown = np.full((self._cap, 6), np.nan)
-            grown[:self._n] = getattr(self, name)[:self._n]
+            grown[: self._n] = getattr(self, name)[: self._n]
             setattr(self, name, grown)
         self._slipped = np.resize(self._slipped, self._cap)
         self._pinned = np.resize(self._pinned, self._cap)
@@ -143,7 +152,7 @@ class SampleBuffer:
 
     def window(self, t0: float, t1: float) -> dict[str, np.ndarray]:
         """Every channel over [t0, t1], as views a plot can draw directly."""
-        t = self._cols["t"][:self._n]
+        t = self._cols["t"][: self._n]
         lo = int(np.searchsorted(t, t0, side="left"))
         hi = int(np.searchsorted(t, t1, side="right"))
         out = {name: self._cols[name][lo:hi] for name in _CHANNELS}
@@ -162,7 +171,7 @@ class SampleBuffer:
         """
         if self._n == 0:
             return None
-        i = int(np.searchsorted(self._cols["t"][:self._n], t, side="right")) - 1
+        i = int(np.searchsorted(self._cols["t"][: self._n], t, side="right")) - 1
         if i < 0:
             return None
         truth = self._truth[i]

@@ -52,8 +52,7 @@ def test_tip_matches_the_planar_kinematics():
     x, th1, th2 = 0.2, 0.4, -2.0
     t = tip([x, th1, th2, 0, 0, 0], G)
     assert math.isclose(t[0], x + G.l1 * math.sin(th1) + G.l2 * math.sin(th2))
-    assert math.isclose(t[2], G.pivot[1] + G.l1 * math.cos(th1)
-                        + G.l2 * math.cos(th2))
+    assert math.isclose(t[2], G.pivot[1] + G.l1 * math.cos(th1) + G.l2 * math.cos(th2))
 
 
 def test_placeholder_meshes_have_the_nominal_lengths():
@@ -79,8 +78,10 @@ def test_load_binary_stl(tmp_path):
 def test_load_ascii_stl(tmp_path):
     path = tmp_path / "tri.stl"
     verts = "\n".join(f"      vertex {x} {y} {z}" for x, y, z in TRI)
-    path.write_text("solid t\n  facet normal 0 0 1\n    outer loop\n"
-                    f"{verts}\n    endloop\n  endfacet\nendsolid t\n")
+    path.write_text(
+        "solid t\n  facet normal 0 0 1\n    outer loop\n"
+        f"{verts}\n    endloop\n  endfacet\nendsolid t\n"
+    )
     v, f = load_stl(path, scale=1.0)
     assert np.allclose(v, TRI)
     assert f.shape == (1, 3)
@@ -88,14 +89,17 @@ def test_load_ascii_stl(tmp_path):
 
 def test_stl_path_replaces_the_placeholder(tmp_path):
     path = tmp_path / "cart.stl"
-    path.write_text("solid c\nfacet normal 0 0 1\nouter loop\n"
-                    "vertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\n"
-                    "endloop\nendfacet\nendsolid c\n")
+    path.write_text(
+        "solid c\nfacet normal 0 0 1\nouter loop\n"
+        "vertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\n"
+        "endloop\nendfacet\nendsolid c\n"
+    )
     g = RigGeometry(rail_len=1.0, l1=0.2, l2=0.2, cart_stl=str(path))
     assert len(part_meshes(g)["cart"][0]) == 3
 
 
 # -- panel ---------------------------------------------------------------------
+
 
 @pytest.fixture(scope="module")
 def panel():
@@ -105,6 +109,7 @@ def panel():
     from PySide6.QtWidgets import QApplication
 
     from dpc.ui.panels.view3d import View3DPanel
+
     app = QApplication.instance() or QApplication([])
     w = View3DPanel()
     yield w
@@ -123,12 +128,13 @@ def test_panel_tolerates_empty_input(panel):
 
 def test_panel_draws_a_sample(panel):
     from dpc.ui.sample import Sample
+
     truth = np.array([0.1, 0.2, -0.3, 0.0, 0.0, 0.0])
-    s = Sample(0.0, 0.2, -0.3, 0.1, 0, 0, 0, 0, "test", False, False,
-               truth=truth)
+    s = Sample(0.0, 0.2, -0.3, 0.1, 0, 0, 0, 0, "test", False, False, truth=truth)
     for _ in range(3):
         panel.show_sample(s, Params())
-    panel.show_sample(Sample(0.0, 0.2, -0.3, 0.1, 0, 0, 0, 0, "test",
-                             False, False), Params())
+    panel.show_sample(
+        Sample(0.0, 0.2, -0.3, 0.1, 0, 0, 0, 0, "test", False, False), Params()
+    )
     panel.set_geometry(G)
     panel.clear()

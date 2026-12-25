@@ -33,18 +33,20 @@ def _fixed_pivot_double_pendulum_reference(s0, p, t_end, dt):
     l1, lc1, lc2 = e["l1"], e["lc1"], e["lc2"]
     I1, I2, g = e["I1"], e["I2"], e["g"]
 
-    a = I1 + m1 * lc1 ** 2 + m2 * l1 ** 2
+    a = I1 + m1 * lc1**2 + m2 * l1**2
     b = m2 * l1 * lc2
-    c = I2 + m2 * lc2 ** 2
+    c = I2 + m2 * lc2**2
 
     def deriv(y):
         th1, th2, w1, w2 = y
         d = th2 - th1
         Mm = np.array([[a, b * np.cos(d)], [b * np.cos(d), c]])
-        rhs = np.array([
-            b * np.sin(d) * w2 ** 2 + (m1 * lc1 + m2 * l1) * g * np.sin(th1),
-            -b * np.sin(d) * w1 ** 2 + m2 * lc2 * g * np.sin(th2),
-        ])
+        rhs = np.array(
+            [
+                b * np.sin(d) * w2**2 + (m1 * lc1 + m2 * l1) * g * np.sin(th1),
+                -b * np.sin(d) * w1**2 + m2 * lc2 * g * np.sin(th2),
+            ]
+        )
         acc = np.linalg.solve(Mm, rhs)
         return np.array([w1, w2, acc[0], acc[1]])
 
@@ -94,10 +96,8 @@ def test_momentum_conjugate_to_x_is_conserved_on_a_level_rail():
     def px(s):
         _, th1, th2, xd, w1, w2 = s
         v_c1 = xd + e["lc1"] * np.cos(th1) * w1
-        v_c2 = (xd + e["l1"] * np.cos(th1) * w1
-                + e["lc2"] * np.cos(th2) * w2)
-        return ((e["m_cart"] + e["m_rotor"]) * xd
-                + e["m1"] * v_c1 + e["m2"] * v_c2)
+        v_c2 = xd + e["l1"] * np.cos(th1) * w1 + e["lc2"] * np.cos(th2) * w2
+        return (e["m_cart"] + e["m_rotor"]) * xd + e["m1"] * v_c1 + e["m2"] * v_c2
 
     assert abs(px(tr.s[-1]) - px(tr.s[0])) < 1e-8
 
@@ -114,9 +114,7 @@ def test_a_rotor_only_cart_still_conserves_momentum():
     def px(s):
         _, th1, th2, xd, w1, w2 = s
         v_c1 = xd + e["lc1"] * np.cos(th1) * w1
-        v_c2 = (xd + e["l1"] * np.cos(th1) * w1
-                + e["lc2"] * np.cos(th2) * w2)
-        return ((e["m_cart"] + e["m_rotor"]) * xd
-                + e["m1"] * v_c1 + e["m2"] * v_c2)
+        v_c2 = xd + e["l1"] * np.cos(th1) * w1 + e["lc2"] * np.cos(th2) * w2
+        return (e["m_cart"] + e["m_rotor"]) * xd + e["m1"] * v_c1 + e["m2"] * v_c2
 
     assert abs(px(tr.s[-1]) - px(tr.s[0])) < 1e-8

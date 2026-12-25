@@ -31,6 +31,7 @@ def _terms(model: NumericModel, s: np.ndarray, p: Params):
 # Force-driven: the ideal plant. What a force actuator would give you.
 # --------------------------------------------------------------------------
 
+
 def accel(model: NumericModel, s: np.ndarray, F: float, p: Params) -> np.ndarray:
     """Solve M qddot = B F - C qdot - G - Ffric for all three accelerations."""
     M, h = _terms(model, s, p)
@@ -50,8 +51,10 @@ def deriv(model: NumericModel, s: np.ndarray, F: float, p: Params) -> np.ndarray
 # Acceleration-driven: the stepper plant. Cart acceleration is prescribed.
 # --------------------------------------------------------------------------
 
-def link_accel(model: NumericModel, s: np.ndarray, a_cart: float,
-               p: Params) -> np.ndarray:
+
+def link_accel(
+    model: NumericModel, s: np.ndarray, a_cart: float, p: Params
+) -> np.ndarray:
     """Rows 2-3 of the manipulator equation, solved for the link accelerations
     with the cart acceleration taken as given:
 
@@ -68,8 +71,9 @@ def link_accel(model: NumericModel, s: np.ndarray, a_cart: float,
     return np.linalg.solve(M[1:3, 1:3], rhs)
 
 
-def required_force(model: NumericModel, s: np.ndarray, a_cart: float,
-                   qdd_l: np.ndarray, p: Params) -> float:
+def required_force(
+    model: NumericModel, s: np.ndarray, a_cart: float, qdd_l: np.ndarray, p: Params
+) -> float:
     """Row 1, read backwards: the cart force the motor must supply to produce
     `a_cart` while the links accelerate at `qdd_l`.
 
@@ -87,8 +91,9 @@ def motor_torque(F: float, p: Params) -> float:
     return F * p.drive.r_pulley
 
 
-def deriv_accel(model: NumericModel, s: np.ndarray, a_cart: float,
-                p: Params) -> np.ndarray:
+def deriv_accel(
+    model: NumericModel, s: np.ndarray, a_cart: float, p: Params
+) -> np.ndarray:
     """State derivative with the cart acceleration prescribed.
 
     Same six states as the force-driven path, so the same integrator runs both.

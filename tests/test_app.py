@@ -25,7 +25,7 @@ def qapp():
 @pytest.fixture
 def dash(qapp):
     d = Dashboard(model=M)
-    d._timer.stop()          # the tests drive the clock themselves
+    d._timer.stop()  # the tests drive the clock themselves
     yield d
     d.close()
 
@@ -36,8 +36,14 @@ def _ticks(dash, n: int, dt: float = 0.02) -> None:
 
 
 def test_window_assembles_with_every_panel(dash):
-    for name in ("experiments", "animation", "view3d", "transport", "plots",
-                 "constants"):
+    for name in (
+        "experiments",
+        "animation",
+        "view3d",
+        "transport",
+        "plots",
+        "constants",
+    ):
         assert getattr(dash, name) is not None
 
 
@@ -138,8 +144,7 @@ def test_a_score_function_that_raises_is_shown_not_fatal(dash, monkeypatch):
 
 def test_the_3d_view_takes_samples_when_shown(dash, monkeypatch):
     seen = []
-    monkeypatch.setattr(dash.view3d, "show_sample",
-                        lambda s, p: seen.append(s))
+    monkeypatch.setattr(dash.view3d, "show_sample", lambda s, p: seen.append(s))
     dash.run()
     _ticks(dash, 5)
     assert seen == []

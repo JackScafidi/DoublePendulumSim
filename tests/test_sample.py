@@ -5,9 +5,20 @@ from dpc.ui.sample import Command, Sample, SampleBuffer
 
 
 def _s(t, th1=0.0, a_del=0.0, truth=True):
-    return Sample(t=t, th1=th1, th2=0.0, x_count=0.0, a_cmd=0.0, a_del=a_del,
-                  F_req=0.0, tau=0.0, mode="idle", slipped=False, pinned=False,
-                  truth=np.zeros(6) if truth else None)
+    return Sample(
+        t=t,
+        th1=th1,
+        th2=0.0,
+        x_count=0.0,
+        a_cmd=0.0,
+        a_del=a_del,
+        F_req=0.0,
+        tau=0.0,
+        mode="idle",
+        slipped=False,
+        pinned=False,
+        truth=np.zeros(6) if truth else None,
+    )
 
 
 def _at(b: SampleBuffer, t: float) -> Sample:
@@ -58,8 +69,18 @@ def test_window_returns_every_channel():
     b = SampleBuffer()
     b.append(_s(0.0))
     w = b.window(0.0, 1.0)
-    for key in ("t", "th1", "th2", "x_count", "a_cmd", "a_del", "F_req",
-                "tau", "slipped", "truth"):
+    for key in (
+        "t",
+        "th1",
+        "th2",
+        "x_count",
+        "a_cmd",
+        "a_del",
+        "F_req",
+        "tau",
+        "slipped",
+        "truth",
+    ):
         assert key in w
     assert w["truth"].shape == (1, 6)
 

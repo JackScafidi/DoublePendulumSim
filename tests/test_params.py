@@ -3,8 +3,15 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from dpc.params import (EFFECTIVE_NAMES, Control, Corrections, Drive,
-                        Friction, Nominal, Params)
+from dpc.params import (
+    EFFECTIVE_NAMES,
+    Control,
+    Corrections,
+    Drive,
+    Friction,
+    Nominal,
+    Params,
+)
 
 
 def test_defaults_apply_unit_corrections():
@@ -106,9 +113,11 @@ def test_vector_is_cached_on_the_instance():
 
 
 def test_cached_vector_still_matches_effective():
-    for p in (Params(),
-              Params(corr=Corrections(k_m1=2.0)),
-              Params(fric=Friction(b_cart=0.4, c_cart=0.5))):
+    for p in (
+        Params(),
+        Params(corr=Corrections(k_m1=2.0)),
+        Params(fric=Friction(b_cart=0.4, c_cart=0.5)),
+    ):
         eff = p.effective()
         assert p.vector() == tuple(eff[name] for name in EFFECTIVE_NAMES)
 

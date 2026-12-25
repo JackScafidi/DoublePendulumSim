@@ -10,8 +10,9 @@ reached and no more. Pausing computes nothing, and a command sent mid-run lands
 on the next tick.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
-from typing import Callable, Protocol
+from typing import Protocol
 
 import numpy as np
 
@@ -26,8 +27,7 @@ from dpc.ui.sample import Command, Sample
 class Source(Protocol):
     """Anything that can produce samples and accept commands."""
 
-    def start(self, build: Callable[[], Cmd], s0: np.ndarray,
-              t_end: float) -> None: ...
+    def start(self, build: Callable[[], Cmd], s0: np.ndarray, t_end: float) -> None: ...
     def poll(self, t_playback: float) -> list[Sample]: ...
     def send(self, cmd: Command) -> None: ...
     def stop(self) -> None: ...
@@ -40,8 +40,14 @@ class SimSource:
     converged for this plant, and 2 keeps the sim at about twice real time.
     """
 
-    def __init__(self, model: NumericModel, params: Params, substeps: int = 2,
-                 max_ticks_per_poll: int = 20000, fidelity: Fidelity = IDEAL):
+    def __init__(
+        self,
+        model: NumericModel,
+        params: Params,
+        substeps: int = 2,
+        max_ticks_per_poll: int = 20000,
+        fidelity: Fidelity = IDEAL,
+    ):
         self.loop = ClosedLoop(model, params, fidelity, substeps)
         self.max_ticks_per_poll = max_ticks_per_poll
         """Cap on ticks per poll, so a large clock jump cannot freeze a
@@ -72,8 +78,7 @@ class SimSource:
     def params(self, p: Params) -> None:
         self.loop.base_params = p
 
-    def start(self, build: Callable[[], Cmd], s0: np.ndarray,
-              t_end: float) -> None:
+    def start(self, build: Callable[[], Cmd], s0: np.ndarray, t_end: float) -> None:
         """`build` makes a fresh command tree; it is called again on restart
         so controllers and timers start clean."""
         self._build, self._s0, self._t_end = build, np.array(s0, float), t_end
@@ -98,7 +103,8 @@ class SimSource:
                 raise ValueError(f"unknown command target {cmd.name!r}")
             p = self.loop.base_params
             self.loop.base_params = replace(
-                p, drive=replace(p.drive, **{name: cmd.value}))
+                p, drive=replace(p.drive, **{name: cmd.value})
+            )
         else:
             raise ValueError(f"unknown command kind {cmd.kind!r}")
 
@@ -110,9 +116,22 @@ class SimSource:
             if lp.i * lp.ts > t_playback + 1e-12:
                 break
             k = lp.step()
-            out.append(Sample(
-                t=k.t, th1=k.meas.th1, th2=k.meas.th2, x_count=k.x_count,
-                a_cmd=k.u_cmd, a_del=k.a_del, F_req=k.F_req, tau=k.tau,
-                mode=k.mode, slipped=k.slipped, pinned=k.pinned,
-                truth=k.s, x_hat=k.x_hat, ref=k.ref))
+            out.append(
+                Sample(
+                    t=k.t,
+                    th1=k.meas.th1,
+                    th2=k.meas.th2,
+                    x_count=k.x_count,
+                    a_cmd=k.u_cmd,
+                    a_del=k.a_del,
+                    F_req=k.F_req,
+                    tau=k.tau,
+                    mode=k.mode,
+                    slipped=k.slipped,
+                    pinned=k.pinned,
+                    truth=k.s,
+                    x_hat=k.x_hat,
+                    ref=k.ref,
+                )
+            )
         return out

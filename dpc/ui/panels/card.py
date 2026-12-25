@@ -20,8 +20,7 @@ class HeadSlot(QLabel):
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(parent)
-        self.setAlignment(Qt.AlignmentFlag.AlignRight
-                          | Qt.AlignmentFlag.AlignVCenter)
+        self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self._full = ""
         self.set_full(text)
 
@@ -47,13 +46,22 @@ class HeadSlot(QLabel):
         self._elide()
 
     def _elide(self) -> None:
-        self.setText(self.fontMetrics().elidedText(
-            self._full, Qt.TextElideMode.ElideRight, max(self.width(), 0)))
+        self.setText(
+            self.fontMetrics().elidedText(
+                self._full, Qt.TextElideMode.ElideRight, max(self.width(), 0)
+            )
+        )
 
 
 class Card(QFrame):
-    def __init__(self, title: str | None, body: QWidget, unit: str = "",
-                 footer: QWidget | None = None, inset: int = T.CARD_INSET):
+    def __init__(
+        self,
+        title: str | None,
+        body: QWidget,
+        unit: str = "",
+        footer: QWidget | None = None,
+        inset: int = T.CARD_INSET,
+    ):
         super().__init__()
         self.setObjectName("card")
         v = QVBoxLayout(self)
@@ -78,6 +86,11 @@ class Card(QFrame):
             v.addWidget(footer)
 
 
-def card(title: str | None, body: QWidget, unit: str = "",
-         footer: QWidget | None = None, inset: int = T.CARD_INSET) -> Card:
+def card(
+    title: str | None,
+    body: QWidget,
+    unit: str = "",
+    footer: QWidget | None = None,
+    inset: int = T.CARD_INSET,
+) -> Card:
     return Card(title, body, unit=unit, footer=footer, inset=inset)

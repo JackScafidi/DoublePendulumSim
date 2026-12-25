@@ -14,8 +14,10 @@ S0 = np.array([0.0, 2.5, 2.7, 0.0, 0.0, 0.0])
 def _f(model, p):
     """Bind a model and parameter set into the derivative signature rk4_step
     wants. Built once, outside any loop."""
+
     def g(s, u):
         return deriv(model, s, u, p)
+
     return g
 
 
@@ -72,8 +74,9 @@ def test_a_single_step_matches_the_loop():
 def test_force_is_held_constant_across_a_step():
     """Zero-order hold: the force recorded for step i is the one applied
     through it, matching a controller running at 1/dt."""
-    tr = simulate(M, S0, lambda t, s: 1.0 if t < 5e-4 else 0.0,
-                  t_end=2e-3, dt=1e-3, p=P)
+    tr = simulate(
+        M, S0, lambda t, s: 1.0 if t < 5e-4 else 0.0, t_end=2e-3, dt=1e-3, p=P
+    )
     assert tr.F[0] == 1.0
     assert tr.F[1] == 0.0
 

@@ -2,12 +2,11 @@ import numpy as np
 import pytest
 
 from dpc.commands import Command, Hold
-from dpc.fidelity import Fidelity
-
 from dpc.dynamics import accel, deriv, deriv_accel
+from dpc.fidelity import Fidelity
+from dpc.loop import run
 from dpc.model import ModelConfig, build
 from dpc.params import Control, Drive, Friction, Params
-from dpc.loop import run
 from dpc.simulate import rk4_step, simulate
 
 MOTOR = Fidelity(name="motor", motor_limits=True)
@@ -21,8 +20,7 @@ def test_every_channel_has_one_sample_per_tick():
     r = run(M, HANGING, Command(), Params(), t_end=0.05, ts=TS, fidelity=MOTOR)
     n = len(r.t)
     assert n == 51
-    for arr in (r.s, r.meas, r.a_cmd, r.a_del, r.F_req, r.tau, r.x_count,
-                r.slipped):
+    for arr in (r.s, r.meas, r.a_cmd, r.a_del, r.F_req, r.tau, r.x_count, r.slipped):
         assert len(arr) == n
     assert len(r.mode) == n
     assert r.s.shape == (n, 6)
@@ -50,7 +48,7 @@ def test_a_constant_command_walks_the_motor_through_its_limits():
     # Ramping up: every tick's change is bounded by the jerk limit.
     at_sat = int(np.argmax(r.a_del >= 2.0 - 1e-12))
     assert at_sat > 1
-    assert np.max(np.abs(np.diff(r.a_del[:at_sat + 1]))) <= 50.0 * TS + 1e-9
+    assert np.max(np.abs(np.diff(r.a_del[: at_sat + 1]))) <= 50.0 * TS + 1e-9
 
     # Then saturation holds it at a_max, and finally the ceiling zeroes it.
     assert np.max(r.a_del) == pytest.approx(2.0, rel=1e-6)
@@ -90,8 +88,9 @@ def test_the_two_drive_paths_agree_on_the_state_derivative():
     anywhere, this catches it to machine precision -- the analogue of the
     energy test for the derivation.
     """
-    p = Params(fric=Friction(b_cart=0.3, b1=0.01, b2=0.008,
-                             c_cart=0.4, c1=0.02, c2=0.01))
+    p = Params(
+        fric=Friction(b_cart=0.3, b1=0.01, b2=0.008, c_cart=0.4, c1=0.02, c2=0.01)
+    )
     states = [
         np.zeros(6),
         np.array([0.1, 0.3, -0.2, 0.4, -0.5, 0.6]),
@@ -134,10 +133,8 @@ def test_control_rate_is_independent_of_plant_accuracy():
     """Halving the plant step must not move the answer; the controller ran at
     the same rate in both."""
     p = Params()
-    coarse = run(M, HANGING, Hold(0.5), p,
-                 t_end=0.3, ts=TS, substeps=5, fidelity=MOTOR)
-    fine = run(M, HANGING, Hold(0.5), p,
-               t_end=0.3, ts=TS, substeps=40, fidelity=MOTOR)
+    coarse = run(M, HANGING, Hold(0.5), p, t_end=0.3, ts=TS, substeps=5, fidelity=MOTOR)
+    fine = run(M, HANGING, Hold(0.5), p, t_end=0.3, ts=TS, substeps=40, fidelity=MOTOR)
     assert coarse.s[-1] == pytest.approx(fine.s[-1], abs=1e-6)
 
 
@@ -152,8 +149,16 @@ def test_slip_drives_the_counter_away_from_the_truth():
     """With slip enabled and the torque budget starved, the cart falls short of
     every command while the counter records all of them. The gap is invisible
     to the controller: nothing it can measure disagrees."""
-    p = Params(drive=Drive(a_max=50.0, jerk_max=1e6, tau_lag=0.0,
-                           tau_hold=1e-3, tau_derate=1.0, slip_enable=True))
+    p = Params(
+        drive=Drive(
+            a_max=50.0,
+            jerk_max=1e6,
+            tau_lag=0.0,
+            tau_hold=1e-3,
+            tau_derate=1.0,
+            slip_enable=True,
+        )
+    )
     r = run(M, HANGING, Hold(40.0), p, t_end=0.2, ts=TS, fidelity=MOTOR)
 
     assert r.slipped.any()

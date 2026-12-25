@@ -2,8 +2,7 @@ import numpy as np
 import pytest
 import sympy as sp
 
-from dpc.dynamics import (accel, deriv_accel, link_accel, motor_torque,
-                          required_force)
+from dpc.dynamics import accel, deriv_accel, link_accel, motor_torque, required_force
 from dpc.model import ModelConfig, S, build, derive, th1, th2
 from dpc.params import Friction, Nominal, Params
 
@@ -75,9 +74,17 @@ def test_hanging_gravity_torque_has_restoring_sign():
     """
     m = derive(ModelConfig())
     near_hanging = sp.pi - sp.Rational(1, 10)
-    sub: Subs = {th1: near_hanging, th2: near_hanging,
-                 S["phi"]: 0, S["m1"]: 1, S["m2"]: 1, S["lc1"]: 1, S["lc2"]: 1,
-                 S["l1"]: 1, S["g"]: 1}
+    sub: Subs = {
+        th1: near_hanging,
+        th2: near_hanging,
+        S["phi"]: 0,
+        S["m1"]: 1,
+        S["m2"]: 1,
+        S["lc1"]: 1,
+        S["lc2"]: 1,
+        S["l1"]: 1,
+        S["g"]: 1,
+    }
     torque = _el(m.G_sym, 1).subs(sub)
     assert isinstance(torque, sp.Expr)
     assert float(torque.evalf()) < 0
@@ -96,6 +103,7 @@ def test_elbow_friction_vanishes_when_the_links_move_together():
     """theta2dot == theta1dot means the elbow is not bending, so no friction."""
     m = derive(ModelConfig())
     from dpc.model import qd
+
     same: Subs = {qd[2]: qd[1]}
     assert S["b2"] not in sp.simplify(_el(m.Ffric_sym, 2).subs(same)).free_symbols
 
@@ -122,6 +130,7 @@ def test_coriolis_terms_are_quadratic_in_velocity():
     """C*qdot must vanish at rest -- it carries no position-only terms."""
     m = derive(ModelConfig())
     from dpc.model import qd
+
     at_rest = {v: 0 for v in qd}
     assert sp.simplify(m.Cqd_sym.subs(at_rest)) == sp.zeros(3, 1)
 
@@ -143,8 +152,9 @@ STATES = [
     np.array([-0.2, 2.9, 3.1, -0.3, 0.7, -0.8]),
 ]
 
-ROUGH = Params(fric=Friction(b_cart=0.4, b1=0.01, b2=0.008,
-                             c_cart=0.5, c1=0.02, c2=0.015))
+ROUGH = Params(
+    fric=Friction(b_cart=0.4, b1=0.01, b2=0.008, c_cart=0.5, c1=0.02, c2=0.015)
+)
 
 
 @pytest.mark.parametrize("s", STATES)
@@ -174,15 +184,23 @@ def test_link_accel_ignores_the_rail(s):
     """
     base = ROUGH
     perturbed = Params(
-        nominal=Nominal(m_cart=base.nominal.m_cart * 3.0,
-                        m_rotor=base.nominal.m_rotor * 0.5),
-        fric=Friction(b_cart=9.9, b1=base.fric.b1, b2=base.fric.b2,
-                      c_cart=7.7, c1=base.fric.c1, c2=base.fric.c2),
+        nominal=Nominal(
+            m_cart=base.nominal.m_cart * 3.0, m_rotor=base.nominal.m_rotor * 0.5
+        ),
+        fric=Friction(
+            b_cart=9.9,
+            b1=base.fric.b1,
+            b2=base.fric.b2,
+            c_cart=7.7,
+            c1=base.fric.c1,
+            c2=base.fric.c2,
+        ),
     )
 
     a_cart = 2.0
     assert link_accel(NM, s, a_cart, base) == pytest.approx(
-        link_accel(NM, s, a_cart, perturbed), abs=1e-12)
+        link_accel(NM, s, a_cart, perturbed), abs=1e-12
+    )
 
 
 def test_required_force_does_depend_on_the_rail():
@@ -190,8 +208,7 @@ def test_required_force_does_depend_on_the_rail():
     motor, or they would be unobservable everywhere and could never be fitted."""
     s = STATES[1]
     light = ROUGH
-    heavy = Params(nominal=Nominal(m_cart=ROUGH.nominal.m_cart * 3.0),
-                   fric=ROUGH.fric)
+    heavy = Params(nominal=Nominal(m_cart=ROUGH.nominal.m_cart * 3.0), fric=ROUGH.fric)
 
     a_cart = 2.0
     f_light = required_force(NM, s, a_cart, link_accel(NM, s, a_cart, light), light)

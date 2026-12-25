@@ -19,10 +19,18 @@ def qapp():
 
 def _press(w, x: float = 5.0, y: float = 5.0):
     p = QPointF(x, y)
-    w.mousePressEvent(QMouseEvent(
-        QEvent.Type.MouseButtonPress, p, p, p, Qt.MouseButton.LeftButton,
-        Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-        Qt.MouseEventSource.MouseEventNotSynthesized))
+    w.mousePressEvent(
+        QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            p,
+            p,
+            p,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.MouseEventSource.MouseEventNotSynthesized,
+        )
+    )
 
 
 def test_only_the_primary_button_carries_the_accent_name(qapp):
@@ -49,7 +57,7 @@ def test_the_checkbox_toggles(qapp):
 def test_clicking_the_scrub_bar_jumps_to_that_point(qapp):
     s = Slider()
     s.setRange(0, 1000)
-    s.resize(216, 24)          # 8 px pad each side -> a 200 px groove
+    s.resize(216, 24)  # 8 px pad each side -> a 200 px groove
     _press(s, x=8 + 100, y=12)
     assert s.value() == pytest.approx(500, abs=10)
 
@@ -69,9 +77,14 @@ def test_each_chip_of_the_segmented_control_owns_its_own_span(qapp):
     seg.resize(seg.sizeHint())
     pad = seg.pad
     chip = (seg.width() - 2 * pad) / 3.0
-    for x, want in ((pad + 0.1, 0), (pad + chip - 0.1, 0),
-                    (pad + chip + 0.1, 1), (seg.width() - 0.1, 2),
-                    (-5.0, 0), (seg.width() + 200.0, 2)):
+    for x, want in (
+        (pad + 0.1, 0),
+        (pad + chip - 0.1, 0),
+        (pad + chip + 0.1, 1),
+        (seg.width() - 0.1, 2),
+        (-5.0, 0),
+        (seg.width() + 200.0, 2),
+    ):
         seg.set_active(1 if want != 1 else 0)
         _press(seg, x=x, y=seg.height() / 2.0)
         assert seg.active == want, x

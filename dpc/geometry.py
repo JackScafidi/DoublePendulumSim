@@ -59,11 +59,13 @@ class RigGeometry:
     def from_params(cls, p: Params) -> "RigGeometry":
         """Placeholder geometry at the nominal lengths."""
         n = p.nominal
-        return cls(rail_len=n.rail_len, l1=n.l1, l2=n.l2,
-                   cart_size=(n.cart_len, 0.06, 0.04))
+        return cls(
+            rail_len=n.rail_len, l1=n.l1, l2=n.l2, cart_size=(n.cart_len, 0.06, 0.04)
+        )
 
 
 # -- poses -------------------------------------------------------------------
+
 
 def _rot_y(th: float) -> np.ndarray:
     """Rotation taking +z to (sin th, 0, cos th)."""
@@ -104,14 +106,29 @@ def tip(state, geom: RigGeometry) -> np.ndarray:
 
 # -- meshes ------------------------------------------------------------------
 
+
 def box(lo, hi) -> tuple[np.ndarray, np.ndarray]:
     """Axis-aligned box between corners lo and hi, as (vertices, faces)."""
     (x0, y0, z0), (x1, y1, z1) = lo, hi
-    v = np.array([[x, y, z] for z in (z0, z1) for y in (y0, y1)
-                  for x in (x0, x1)], dtype=float)
-    f = np.array([[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6],
-                  [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7],
-                  [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]])
+    v = np.array(
+        [[x, y, z] for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)], dtype=float
+    )
+    f = np.array(
+        [
+            [0, 2, 1],
+            [1, 2, 3],
+            [4, 5, 6],
+            [5, 7, 6],
+            [0, 1, 4],
+            [1, 5, 4],
+            [2, 6, 3],
+            [3, 6, 7],
+            [0, 4, 2],
+            [2, 4, 6],
+            [1, 3, 5],
+            [3, 7, 5],
+        ]
+    )
     return v, f
 
 
@@ -137,18 +154,30 @@ def part_meshes(geom: RigGeometry) -> dict[str, tuple[np.ndarray, np.ndarray]]:
         return box((-w / 2, -t / 2, 0.0), (w / 2, t / 2, length))
 
     placeholder = {
-        "rail": merge(box((-half, -r, -r), (half, r, r)),
-                      *(box((s * half - stop[0] / 2, -stop[1] / 2, -stop[2] / 2),
-                            (s * half + stop[0] / 2, stop[1] / 2, stop[2] / 2))
-                        for s in (-1, 1))),
+        "rail": merge(
+            box((-half, -r, -r), (half, r, r)),
+            *(
+                box(
+                    (s * half - stop[0] / 2, -stop[1] / 2, -stop[2] / 2),
+                    (s * half + stop[0] / 2, stop[1] / 2, stop[2] / 2),
+                )
+                for s in (-1, 1)
+            ),
+        ),
         "cart": box((-cl / 2, -cw / 2, -ch / 2), (cl / 2, cw / 2, ch / 2)),
         "link1": link(geom.l1),
         "link2": link(geom.l2),
     }
-    stl = {"rail": geom.rail_stl, "cart": geom.cart_stl,
-           "link1": geom.link1_stl, "link2": geom.link2_stl}
-    return {k: load_stl(stl[k], geom.stl_scale) if stl[k] else placeholder[k]
-            for k in placeholder}
+    stl = {
+        "rail": geom.rail_stl,
+        "cart": geom.cart_stl,
+        "link1": geom.link1_stl,
+        "link2": geom.link2_stl,
+    }
+    return {
+        k: load_stl(stl[k], geom.stl_scale) if stl[k] else placeholder[k]
+        for k in placeholder
+    }
 
 
 _TRI = np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("attr", "<u2")])
@@ -166,7 +195,9 @@ def load_stl(path, scale: float = 1e-3) -> tuple[np.ndarray, np.ndarray]:
         tris = np.frombuffer(data, _TRI, count, offset=84)["v"].reshape(-1, 3)
     else:
         words = data.decode("ascii", "replace").split()
-        tris = np.array([words[i + 1:i + 4] for i, w in enumerate(words)
-                         if w == "vertex"], dtype=float)
+        tris = np.array(
+            [words[i + 1 : i + 4] for i, w in enumerate(words) if w == "vertex"],
+            dtype=float,
+        )
     v = tris.astype(float) * scale
     return v, np.arange(len(v)).reshape(-1, 3)

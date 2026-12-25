@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "sympy>=1.12", "matplotlib>=3.8"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
 ui = ["PySide6>=6.6", "pyqtgraph>=0.13", "PyOpenGL>=3.1"]
 
 [project.scripts]
@@ -26,3 +26,15 @@ testpaths = ["tests"]
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "basic"
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+extend-exclude = ["docs/design"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E731"]  # a named lambda reads fine in an experiment
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]

@@ -17,12 +17,25 @@ from dataclasses import dataclass, field
 # Canonical ordering, shared with model.py so lambdified functions can take a
 # plain tuple of floats. Do not reorder.
 EFFECTIVE_NAMES: tuple[str, ...] = (
-    "m_cart", "m_rotor", "m1", "m2",
-    "l1", "l2", "lc1", "lc2",
-    "I1", "I2", "g",
-    "b_cart", "b1", "b2",
-    "c_cart", "c1", "c2",
-    "eps_fric", "phi",
+    "m_cart",
+    "m_rotor",
+    "m1",
+    "m2",
+    "l1",
+    "l2",
+    "lc1",
+    "lc2",
+    "I1",
+    "I2",
+    "g",
+    "b_cart",
+    "b1",
+    "b2",
+    "c_cart",
+    "c1",
+    "c2",
+    "eps_fric",
+    "phi",
 )
 
 

@@ -93,8 +93,7 @@ class Dashboard(QMainWindow):
         root = QWidget()
         root.setObjectName("root")
         outer = QHBoxLayout(root)
-        outer.setContentsMargins(T.PAD_WINDOW, T.PAD_WINDOW,
-                                 T.PAD_WINDOW, T.PAD_WINDOW)
+        outer.setContentsMargins(T.PAD_WINDOW, T.PAD_WINDOW, T.PAD_WINDOW, T.PAD_WINDOW)
         outer.setSpacing(T.GAP_PANEL)
 
         left = QVBoxLayout()
@@ -106,7 +105,8 @@ class Dashboard(QMainWindow):
         self.experiments.restart_pressed.connect(self.restart)
         self.experiments.fidelity_changed.connect(self.set_fidelity)
         self.experiments.experiment_changed.connect(
-            lambda: self.constants.set_experiment(self.experiments.current))
+            lambda: self.constants.set_experiment(self.experiments.current)
+        )
         left.addWidget(self.experiments)
 
         self.animation = AnimationPanel()
@@ -177,8 +177,7 @@ class Dashboard(QMainWindow):
         exp = self.experiments.current
         self.loaded = exp
         self.source.params = self.params
-        self.source.start(lambda: exp.build(self.source.params),
-                          exp.start, exp.t_max)
+        self.source.start(lambda: exp.build(self.source.params), exp.start, exp.t_max)
         self.t_end = exp.t_max
         self.transport.set_range(exp.t_max)
         self._reset_view()
@@ -226,8 +225,9 @@ class Dashboard(QMainWindow):
         self._t_wall = now
 
         if self.loaded is not None and self.playing and not self.source.done:
-            self.play_head = min(self.play_head + dt * self.speed,
-                                 self.buffer.t_head + 1.0)
+            self.play_head = min(
+                self.play_head + dt * self.speed, self.buffer.t_head + 1.0
+            )
             got = self.source.poll(self.play_head)
             for s in got:
                 self.buffer.append(s)
@@ -253,11 +253,20 @@ class Dashboard(QMainWindow):
         self._scored_n = n
         w = self.buffer.window(0.0, self.buffer.t_head)
         log = SimpleNamespace(
-            t=w["t"], s=w["truth"], x_hat=w["x_hat"], ref=w["ref"],
-            u_cmd=w["a_cmd"], a_cmd=w["a_cmd"], a_del=w["a_del"],
-            F_req=w["F_req"], tau=w["tau"], x_count=w["x_count"],
-            slipped=w["slipped"], pinned=w["pinned"],
-            segments=self.source.segments)
+            t=w["t"],
+            s=w["truth"],
+            x_hat=w["x_hat"],
+            ref=w["ref"],
+            u_cmd=w["a_cmd"],
+            a_cmd=w["a_cmd"],
+            a_del=w["a_del"],
+            F_req=w["F_req"],
+            tau=w["tau"],
+            x_count=w["x_count"],
+            slipped=w["slipped"],
+            pinned=w["pinned"],
+            segments=self.source.segments,
+        )
         try:
             scores = self.loaded.score(log)
         except Exception as e:  # noqa: BLE001  (user code: show, do not crash)
@@ -274,15 +283,17 @@ class Dashboard(QMainWindow):
         if self.views.currentWidget() is self.view3d:
             self.view3d.show_sample(s, self.params)
         self._render_header()
-        self.plots.redraw(self.buffer.window(
-            max(0.0, self.play_head - WINDOW_S), self.play_head))
+        self.plots.redraw(
+            self.buffer.window(max(0.0, self.play_head - WINDOW_S), self.play_head)
+        )
         self._render_live(s)
 
     def _render_header(self) -> None:
         clock = f"t {self.play_head:6.3f} / {self.t_end:.2f} s  {self.speed:g}×"
         readout = self.animation.readout_text()
         self.mechanism.head_right.set_full(
-            f"{readout}    {clock}" if readout else clock)
+            f"{readout}    {clock}" if readout else clock
+        )
 
     def _render_live(self, s) -> None:
         """Fixed-width fields, so a live column does not jitter sideways."""
@@ -290,19 +301,23 @@ class Dashboard(QMainWindow):
             self.constants.set_live([("—", "no run yet", "")])
             return
         x_true = float(s.truth[0]) if s.truth is not None else float("nan")
-        self.constants.set_live([
-            ("mode", s.mode, ""),
-            ("θ₁ / θ₂",
-             f"{math.degrees(s.th1):6.1f} / {math.degrees(s.th2):6.1f}",
-             "deg"),
-            ("cart x", f"{x_true:7.4f}", "m"),
-            ("step count", f"{s.x_count:7.4f}", "m"),
-            ("counting error", f"{(s.x_count - x_true) * 1e3:+7.2f}", "mm"),
-            ("a cmd / del", f"{s.a_cmd:6.2f} / {s.a_del:6.2f}", "m/s²"),
-            ("τ motor", f"{s.tau * 1e3:7.1f}", "mN·m"),
-            ("slipped", f"{self.source.n_slip:6d}", "ticks"),
-            ("pinned", f"{self.source.n_pin:6d}", "ticks"),
-        ])
+        self.constants.set_live(
+            [
+                ("mode", s.mode, ""),
+                (
+                    "θ₁ / θ₂",
+                    f"{math.degrees(s.th1):6.1f} / {math.degrees(s.th2):6.1f}",
+                    "deg",
+                ),
+                ("cart x", f"{x_true:7.4f}", "m"),
+                ("step count", f"{s.x_count:7.4f}", "m"),
+                ("counting error", f"{(s.x_count - x_true) * 1e3:+7.2f}", "mm"),
+                ("a cmd / del", f"{s.a_cmd:6.2f} / {s.a_del:6.2f}", "m/s²"),
+                ("τ motor", f"{s.tau * 1e3:7.1f}", "mN·m"),
+                ("slipped", f"{self.source.n_slip:6d}", "ticks"),
+                ("pinned", f"{self.source.n_pin:6d}", "ticks"),
+            ]
+        )
 
 
 def main() -> int:

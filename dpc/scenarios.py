@@ -41,32 +41,42 @@ PI = math.pi
 
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
-        "hanging", "Hanging at rest",
-        _state(th1=PI, th2=PI), 5.0,
+        "hanging",
+        "Hanging at rest",
+        _state(th1=PI, th2=PI),
+        5.0,
         "The stable equilibrium. Nothing happens unless the cart moves, so it "
         "is the cleanest way to see what a command alone does.",
     ),
     Scenario(
-        "upright", "Balanced upright",
-        _state(), 5.0,
+        "upright",
+        "Balanced upright",
+        _state(),
+        5.0,
         "The unstable equilibrium. Exactly balanced, so a controller that does "
         "nothing looks perfect -- which makes this a trap as well as a test.",
     ),
     Scenario(
-        "nudged", "Upright, 5 degrees off",
-        _state(th1=math.radians(5.0), th2=math.radians(5.0)), 5.0,
+        "nudged",
+        "Upright, 5 degrees off",
+        _state(th1=math.radians(5.0), th2=math.radians(5.0)),
+        5.0,
         "The real balancing problem. Small enough for a linear controller, "
         "large enough that doing nothing falls over.",
     ),
     Scenario(
-        "folded", "Upright link 1, hanging link 2",
-        _state(th2=PI), 5.0,
+        "folded",
+        "Upright link 1, hanging link 2",
+        _state(th2=PI),
+        5.0,
         "The links disagree. Exercises the elbow coupling that a single "
         "pendulum model would miss entirely.",
     ),
     Scenario(
-        "flat", "Both links horizontal",
-        _state(th1=PI / 2, th2=PI / 2), 5.0,
+        "flat",
+        "Both links horizontal",
+        _state(th1=PI / 2, th2=PI / 2),
+        5.0,
         "Maximum gravitational torque, far from any linearisation point. Where "
         "swing-up has to work and small-angle control cannot.",
     ),

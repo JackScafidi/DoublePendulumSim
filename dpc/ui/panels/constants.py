@@ -53,7 +53,8 @@ def _note(text: str) -> QLabel:
     lab.setWordWrap(True)
     lab.setMinimumWidth(NOTE_WIDTH)
     rect = lab.fontMetrics().boundingRect(
-        0, 0, NOTE_WIDTH, 10000, Qt.TextFlag.TextWordWrap, text)
+        0, 0, NOTE_WIDTH, 10000, Qt.TextFlag.TextWordWrap, text
+    )
     lab.setMinimumHeight(rect.height() + 4)
     return lab
 
@@ -62,8 +63,7 @@ def _value(text: str) -> QLabel:
     lab = QLabel(text)
     lab.setObjectName("value")
     lab.setMinimumWidth(T.FIELD_W)
-    lab.setAlignment(Qt.AlignmentFlag.AlignRight
-                     | Qt.AlignmentFlag.AlignVCenter)
+    lab.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     return lab
 
 
@@ -77,8 +77,9 @@ class SectionHead(QWidget):
         self.detail = ""
         self.rule = not first
         v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0 if first else T.GAP_SECTION_BEFORE,
-                             0, T.GAP_SECTION_AFTER)
+        v.setContentsMargins(
+            0, 0 if first else T.GAP_SECTION_BEFORE, 0, T.GAP_SECTION_AFTER
+        )
         self.label = QLabel()
         self.label.setObjectName("sectionTitle")
         self.label.setTextFormat(Qt.TextFormat.RichText)
@@ -92,8 +93,10 @@ class SectionHead(QWidget):
     def _refresh(self) -> None:
         text = self.title.upper()
         if self.detail:
-            text += (f'<span style="color:{T.TEXT_2}; font-weight:500">'
-                     f'  {self.detail}</span>')
+            text += (
+                f'<span style="color:{T.TEXT_2}; font-weight:500">'
+                f"  {self.detail}</span>"
+            )
         self.label.setText(text)
 
     def paintEvent(self, event) -> None:
@@ -108,9 +111,15 @@ class SectionHead(QWidget):
 class Row(QWidget):
     """One value: modified marker, name, baseline, field, unit."""
 
-    def __init__(self, label: str, control: QWidget, unit: str = "",
-                 baseline: float | None = None, fmt: str = "{:g}",
-                 scale: float = 1.0):
+    def __init__(
+        self,
+        label: str,
+        control: QWidget,
+        unit: str = "",
+        baseline: float | None = None,
+        fmt: str = "{:g}",
+        scale: float = 1.0,
+    ):
         super().__init__()
         self.baseline = baseline
         self.fmt = fmt
@@ -142,8 +151,8 @@ class Row(QWidget):
     def set_modified(self, on: bool) -> None:
         self.modified = on
         self.mark.setStyleSheet(
-            f"color: {T.MODIFIED if on else 'transparent'};"
-            f" font-size: {T.SIZE_TICK}px;")
+            f"color: {T.MODIFIED if on else 'transparent'}; font-size: {T.SIZE_TICK}px;"
+        )
         if on and self.baseline is not None:
             self.base.setText(f"({self.fmt.format(self.baseline * self.scale)})")
         else:
@@ -176,8 +185,7 @@ class ConstantsPanel(QScrollArea):
         self._only_modified = False
 
         self._header()
-        self._experiment_box, self._experiment_head = self._section(
-            "Experiment")
+        self._experiment_box, self._experiment_head = self._section("Experiment")
         self._score_box, _ = self._section("Score")
         self._live_box, _ = self._section("Live")
         self._drive_box, _ = self._section("Drive")
@@ -197,8 +205,9 @@ class ConstantsPanel(QScrollArea):
         h = QHBoxLayout(bar)
         h.setContentsMargins(0, 0, 0, 8)
         h.setSpacing(4)
-        self.filter_btn = button("modified",
-                                 tip="Show only values changed from default")
+        self.filter_btn = button(
+            "modified", tip="Show only values changed from default"
+        )
         self.filter_btn.setCheckable(True)
         self.filter_btn.toggled.connect(self._set_filter)
         self.copy_btn = button("copy", tip="Copy modified values as Python")
@@ -226,8 +235,11 @@ class ConstantsPanel(QScrollArea):
                 self.changed.emit(name, float(row.baseline))
 
     def modified_snippet(self) -> str:
-        lines = [f"{n.split('.', 1)[1]}={self._rows[n].current:g},"
-                 for n in sorted(self._rows) if self._rows[n].modified]
+        lines = [
+            f"{n.split('.', 1)[1]}={self._rows[n].current:g},"
+            for n in sorted(self._rows)
+            if self._rows[n].modified
+        ]
         return "\n".join(lines) if lines else "# nothing modified"
 
     def copy_modified(self) -> None:
@@ -257,15 +269,22 @@ class ConstantsPanel(QScrollArea):
             for key in [k for k in self._rows if k.startswith(prefix)]:
                 del self._rows[key]
 
-    def _spin(self, name: str, lo: float, hi: float, step: float,
-              value: float, decimals: int = 2, scale: float = 1.0) -> SpinBox:
+    def _spin(
+        self,
+        name: str,
+        lo: float,
+        hi: float,
+        step: float,
+        value: float,
+        decimals: int = 2,
+        scale: float = 1.0,
+    ) -> SpinBox:
         s = SpinBox()
         s.setRange(lo, hi)
         s.setSingleStep(step)
         s.setDecimals(decimals)
         s.setValue(value * scale)
-        s.valueChanged.connect(
-            lambda v, n=name, k=scale: self._edited(n, float(v) / k))
+        s.valueChanged.connect(lambda v, n=name, k=scale: self._edited(n, float(v) / k))
         return s
 
     def _edited(self, name: str, value: float) -> None:
@@ -276,11 +295,19 @@ class ConstantsPanel(QScrollArea):
             self._apply_filter()
         self.changed.emit(name, value)
 
-    def _add(self, box: QVBoxLayout, name: str, label: str, control: QWidget,
-             baseline: float, current: float, unit: str = "",
-             fmt: str = "{:g}", scale: float = 1.0) -> None:
-        row = Row(label, control, unit=unit, baseline=baseline, fmt=fmt,
-                  scale=scale)
+    def _add(
+        self,
+        box: QVBoxLayout,
+        name: str,
+        label: str,
+        control: QWidget,
+        baseline: float,
+        current: float,
+        unit: str = "",
+        fmt: str = "{:g}",
+        scale: float = 1.0,
+    ) -> None:
+        row = Row(label, control, unit=unit, baseline=baseline, fmt=fmt, scale=scale)
         row.current = current
         row.check(current)
         self._rows[name] = row
@@ -341,16 +368,32 @@ class ConstantsPanel(QScrollArea):
         for field, label, unit, lo, hi, step, scale, dec in DRIVE_FIELDS:
             name = f"drive.{field}"
             value = getattr(d, field)
-            self._add(self._drive_box, name, label,
-                      self._spin(name, lo, hi, step, value, dec, scale),
-                      getattr(base, field), value, unit, scale=scale)
+            self._add(
+                self._drive_box,
+                name,
+                label,
+                self._spin(name, lo, hi, step, value, dec, scale),
+                getattr(base, field),
+                value,
+                unit,
+                scale=scale,
+            )
 
         slip = Check()
         slip.setChecked(d.slip_enable)
         slip.toggled.connect(
-            lambda v: self._edited("drive.slip_enable", float(bool(v))))
-        self._add(self._drive_box, "drive.slip_enable", "slip", slip,
-                  float(base.slip_enable), float(d.slip_enable), "", "{:.0f}")
+            lambda v: self._edited("drive.slip_enable", float(bool(v)))
+        )
+        self._add(
+            self._drive_box,
+            "drive.slip_enable",
+            "slip",
+            slip,
+            float(base.slip_enable),
+            float(d.slip_enable),
+            "",
+            "{:.0f}",
+        )
 
         for label, val, unit in (
             ("τ budget", f"{d.tau_budget * 1e3:.1f}", "mN·m"),

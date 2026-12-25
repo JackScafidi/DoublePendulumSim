@@ -10,8 +10,8 @@ running at dt and dt/2 and comparing gives both the observed convergence order
 and an error estimate, with no extra dependency.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import numpy as np
 
@@ -57,8 +57,14 @@ def rk4_step(f: DerivFn, s: np.ndarray, u: float, dt: float) -> np.ndarray:
     return s + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
 
-def simulate(model: NumericModel, s0: np.ndarray, force: ForceFn,
-             t_end: float, dt: float, p: Params) -> Trajectory:
+def simulate(
+    model: NumericModel,
+    s0: np.ndarray,
+    force: ForceFn,
+    t_end: float,
+    dt: float,
+    p: Params,
+) -> Trajectory:
     """Integrate from s0 to t_end at fixed step dt.
 
     The force is sampled once per step and held, which is exactly what a

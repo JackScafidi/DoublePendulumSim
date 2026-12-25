@@ -29,8 +29,7 @@ the derivation, not about the wall. tests/test_rail.py owns the stops.
 """
 
 IDEAL = Params(nominal=LONG_RAIL)
-DAMPED = Params(nominal=LONG_RAIL,
-                fric=Friction(b_cart=0.5, b1=0.02, b2=0.02))
+DAMPED = Params(nominal=LONG_RAIL, fric=Friction(b_cart=0.5, b1=0.02, b2=0.02))
 
 
 def _energy_series(p, s0, dt=5e-4, t_end=6.0):
@@ -38,11 +37,14 @@ def _energy_series(p, s0, dt=5e-4, t_end=6.0):
     return np.array([M.energy(s, p) for s in tr.s])
 
 
-@pytest.mark.parametrize("s0", [
-    np.array([0.0, 3.0, 3.1, 0.0, 0.0, 0.0]),      # released near hanging
-    np.array([0.0, 0.4, -0.6, 0.0, 0.0, 0.0]),     # released near upright
-    np.array([0.1, 1.2, -2.0, 0.5, 1.0, -1.5]),    # violent and chaotic
-])
+@pytest.mark.parametrize(
+    "s0",
+    [
+        np.array([0.0, 3.0, 3.1, 0.0, 0.0, 0.0]),  # released near hanging
+        np.array([0.0, 0.4, -0.6, 0.0, 0.0, 0.0]),  # released near upright
+        np.array([0.1, 1.2, -2.0, 0.5, 1.0, -1.5]),  # violent and chaotic
+    ],
+)
 def test_energy_is_conserved_without_friction_or_force(s0):
     e = _energy_series(IDEAL, s0)
     drift = abs(e - e[0]).max() / max(abs(e[0]), 1e-12)

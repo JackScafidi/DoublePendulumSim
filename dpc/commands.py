@@ -36,8 +36,8 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
 
@@ -45,10 +45,10 @@ from dpc.controllers.base import Controller
 from dpc.params import Params
 from dpc.sensors import Measurement
 
-
 # --------------------------------------------------------------------------
 # The rig: what a command can see and the one thing it can set
 # --------------------------------------------------------------------------
+
 
 @dataclass
 class Segment:
@@ -108,15 +108,16 @@ class Rig:
         controllers in a Parallel, say), so it warns. The later one wins.
         """
         if self._u_owner is not None and self._u_owner != owner:
-            warnings.warn(f"u set by both {self._u_owner!r} and {owner!r} "
-                          f"at t={self.t:.3f}s; {owner!r} wins",
-                          stacklevel=2)
+            warnings.warn(
+                f"u set by both {self._u_owner!r} and {owner!r} "
+                f"at t={self.t:.3f}s; {owner!r} wins",
+                stacklevel=2,
+            )
         self._u = float(value)
         self._u_owner = owner
         self.mode = owner
 
-    def _begin_tick(self, t: float, x: np.ndarray,
-                    meas: Measurement | None) -> None:
+    def _begin_tick(self, t: float, x: np.ndarray, meas: Measurement | None) -> None:
         self.t = t
         self.x = x
         self.meas = meas
@@ -125,9 +126,20 @@ class Rig:
         self.mode = "idle"
 
 
+def _elapsed(rig: Rig, t0: float, duration: float) -> bool:
+    """True on the last tick of a `duration`-second command.
+
+    A command started at t0 executes on ticks t0, t0+dt, ... and finishes after
+    executing on t0 + duration - dt, so the next command in a Sequential starts
+    exactly at t0 + duration. Half a tick of slack absorbs float rounding.
+    """
+    return rig.t - t0 + rig.dt >= duration - 0.5 * rig.dt
+
+
 # --------------------------------------------------------------------------
 # The base class
 # --------------------------------------------------------------------------
+
 
 class Command:
     """Override any of the four lifecycle methods. All default to nothing,
@@ -172,11 +184,11 @@ class Command:
 # Leaves
 # --------------------------------------------------------------------------
 
+
 class Instant(Command):
     """Run a function once and finish the same tick."""
 
-    def __init__(self, fn: Callable[[Rig], None] = lambda rig: None,
-                 name: str = ""):
+    def __init__(self, fn: Callable[[Rig], None] = lambda rig: None, name: str = ""):
         self.fn = fn
         self.name = name
 
@@ -211,9 +223,7 @@ class Wait(Command):
         self._t0 = rig.t
 
     def is_finished(self, rig: Rig) -> bool:
-        # Half a tick of slack so Wait(0.5) at dt = 1 ms lasts 500 ticks, not
-        # 501, whatever the float rounding.
-        return rig.t - self._t0 >= self.seconds - 0.5 * rig.dt
+        return _elapsed(rig, self._t0, self.seconds)
 
 
 class WaitUntil(Command):
@@ -235,8 +245,7 @@ class Hold(Command):
     controller at all.
     """
 
-    def __init__(self, a: float, duration: float | None = None,
-                 name: str = ""):
+    def __init__(self, a: float, duration: float | None = None, name: str = ""):
         self.a = a
         self.duration = duration
         self.name = name or f"hold {a:+g} m/s²"
@@ -251,7 +260,7 @@ class Hold(Command):
     def is_finished(self, rig: Rig) -> bool:
         if self.duration is None:
             return False
-        return rig.t - self._t0 >= self.duration - 0.5 * rig.dt
+        return _elapsed(rig, self._t0, self.duration)
 
 
 class RunController(Command):
@@ -267,11 +276,14 @@ class RunController(Command):
     controller.
     """
 
-    def __init__(self, controller: Controller,
-                 ref: np.ndarray | Callable[[Rig], np.ndarray] | None = None,
-                 duration: float | None = None,
-                 until: Callable[[Rig], bool] | None = None,
-                 name: str = ""):
+    def __init__(
+        self,
+        controller: Controller,
+        ref: np.ndarray | Callable[[Rig], np.ndarray] | None = None,
+        duration: float | None = None,
+        until: Callable[[Rig], bool] | None = None,
+        name: str = "",
+    ):
         self.controller = controller
         self.ref = np.zeros(6) if ref is None else ref
         self.duration = duration
@@ -297,8 +309,7 @@ class RunController(Command):
         rig.set_u(u, self.label)
 
     def is_finished(self, rig: Rig) -> bool:
-        if self.duration is not None and \
-                rig.t - self._t0 >= self.duration - 0.5 * rig.dt:
+        if self.duration is not None and _elapsed(rig, self._t0, self.duration):
             return True
         return self.until_fn is not None and bool(self.until_fn(rig))
 
@@ -310,6 +321,7 @@ class RunController(Command):
 # --------------------------------------------------------------------------
 # Groups
 # --------------------------------------------------------------------------
+
 
 class Sequential(Command):
     """Run children one after another. A child that finishes on a tick hands
@@ -412,6 +424,7 @@ class Deadline(_ParallelBase):
 # --------------------------------------------------------------------------
 # Running a tree
 # --------------------------------------------------------------------------
+
 
 class Scheduler:
     """Owns one command tree for one run: start, tick, cancel."""

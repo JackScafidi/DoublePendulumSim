@@ -65,8 +65,13 @@ class Tick:
 class ClosedLoop:
     """A steppable run. start(), then step() until done, or stop()."""
 
-    def __init__(self, model: NumericModel, params: Params,
-                 fidelity: Fidelity = IDEAL, substeps: int | None = None):
+    def __init__(
+        self,
+        model: NumericModel,
+        params: Params,
+        fidelity: Fidelity = IDEAL,
+        substeps: int | None = None,
+    ):
         self.model = model
         self.base_params = params
         self.fidelity = fidelity
@@ -92,8 +97,11 @@ class ClosedLoop:
 
     @property
     def substeps(self) -> int:
-        return (self.base_params.ctrl.substeps
-                if self.substeps_override is None else self.substeps_override)
+        return (
+            self.base_params.ctrl.substeps
+            if self.substeps_override is None
+            else self.substeps_override
+        )
 
     # -- lifecycle -------------------------------------------------------
 
@@ -150,11 +158,21 @@ class ClosedLoop:
         mo = motor_step(self.model, u_applied, self.s, self.motor, ts, p)
 
         tick = Tick(
-            t=t, s=self.s.copy(), meas=m, x_hat=np.array(x_hat, copy=True),
-            ref=np.array(rig.ref, copy=True), u_cmd=u_cmd,
-            u_applied=u_applied, a_del=mo.a_del, F_req=mo.F_req, tau=mo.tau,
-            x_count=m.x_count, mode=rig.mode, slipped=mo.slipped,
-            pinned=mo.pinned)
+            t=t,
+            s=self.s.copy(),
+            meas=m,
+            x_hat=np.array(x_hat, copy=True),
+            ref=np.array(rig.ref, copy=True),
+            u_cmd=u_cmd,
+            u_applied=u_applied,
+            a_del=mo.a_del,
+            F_req=mo.F_req,
+            tau=mo.tau,
+            x_count=m.x_count,
+            mode=rig.mode,
+            slipped=mo.slipped,
+            pinned=mo.pinned,
+        )
 
         def f(state: np.ndarray, u: float) -> np.ndarray:
             return deriv_accel(self.model, state, u, p)
@@ -177,6 +195,7 @@ class ClosedLoop:
 # --------------------------------------------------------------------------
 # Batch
 # --------------------------------------------------------------------------
+
 
 @dataclass
 class Log:
@@ -205,27 +224,44 @@ class Log:
         return self.u_cmd
 
     @classmethod
-    def from_ticks(cls, ticks: list[Tick],
-                   segments: list[Segment] | None = None) -> Log:
+    def from_ticks(
+        cls, ticks: list[Tick], segments: list[Segment] | None = None
+    ) -> Log:
         def col(name):
             return np.array([getattr(k, name) for k in ticks])
+
         return cls(
-            t=col("t"), s=np.array([k.s for k in ticks]).reshape(-1, 6),
+            t=col("t"),
+            s=np.array([k.s for k in ticks]).reshape(-1, 6),
             x_hat=np.array([k.x_hat for k in ticks]).reshape(-1, 6),
             ref=np.array([k.ref for k in ticks]).reshape(-1, 6),
-            meas=np.array([(k.meas.th1, k.meas.th2, k.meas.x_count)
-                           for k in ticks]).reshape(-1, 3),
-            u_cmd=col("u_cmd"), u_applied=col("u_applied"), a_del=col("a_del"),
-            F_req=col("F_req"), tau=col("tau"), x_count=col("x_count"),
+            meas=np.array(
+                [(k.meas.th1, k.meas.th2, k.meas.x_count) for k in ticks]
+            ).reshape(-1, 3),
+            u_cmd=col("u_cmd"),
+            u_applied=col("u_applied"),
+            a_del=col("a_del"),
+            F_req=col("F_req"),
+            tau=col("tau"),
+            x_count=col("x_count"),
             slipped=col("slipped").astype(bool),
             pinned=col("pinned").astype(bool),
             mode=[k.mode for k in ticks],
-            segments=list(segments or []))
+            segments=list(segments or []),
+        )
 
 
-def run(model: NumericModel, s0: np.ndarray, command: Command, p: Params,
-        t_end: float, ts: float | None = None, substeps: int | None = None,
-        fidelity: Fidelity = IDEAL, until_done: bool = False) -> Log:
+def run(
+    model: NumericModel,
+    s0: np.ndarray,
+    command: Command,
+    p: Params,
+    t_end: float,
+    ts: float | None = None,
+    substeps: int | None = None,
+    fidelity: Fidelity = IDEAL,
+    until_done: bool = False,
+) -> Log:
     """Run a command tree from s0 and return the whole log.
 
     Logs one tick per control period from t = 0 to t = t_end inclusive. With

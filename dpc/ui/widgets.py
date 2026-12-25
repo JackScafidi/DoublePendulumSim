@@ -24,16 +24,26 @@ CHEVRON_W = 7.0
 CHEVRON_H = 3.2
 
 
-def chevron(q: QPainter, cx: float, cy: float, colour: str,
-            up: bool = False) -> None:
+def chevron(q: QPainter, cx: float, cy: float, colour: str, up: bool = False) -> None:
     """A two-segment chevron centred on (cx, cy), pointing down unless `up`."""
     dy = -CHEVRON_H if up else CHEVRON_H
-    q.setPen(QPen(QColor(colour), 1.4, Qt.PenStyle.SolidLine,
-                  Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    q.setPen(
+        QPen(
+            QColor(colour),
+            1.4,
+            Qt.PenStyle.SolidLine,
+            Qt.PenCapStyle.RoundCap,
+            Qt.PenJoinStyle.RoundJoin,
+        )
+    )
     q.setBrush(Qt.BrushStyle.NoBrush)
-    q.drawPolyline([QPointF(cx - CHEVRON_W / 2, cy - dy / 2),
-                    QPointF(cx, cy + dy / 2),
-                    QPointF(cx + CHEVRON_W / 2, cy - dy / 2)])
+    q.drawPolyline(
+        [
+            QPointF(cx - CHEVRON_W / 2, cy - dy / 2),
+            QPointF(cx, cy + dy / 2),
+            QPointF(cx + CHEVRON_W / 2, cy - dy / 2),
+        ]
+    )
 
 
 def button(text: str, primary: bool = False, tip: str = "") -> QPushButton:
@@ -64,8 +74,7 @@ class IconButton(QPushButton):
         c = QRectF(self.rect()).center()
         if self.glyph == "pause":
             for dx in (-4.0, 1.0):
-                q.drawRoundedRect(QRectF(c.x() + dx, c.y() - 5.5, 3.0, 11.0),
-                                  1.0, 1.0)
+                q.drawRoundedRect(QRectF(c.x() + dx, c.y() - 5.5, 3.0, 11.0), 1.0, 1.0)
         else:
             path = QPainterPath()
             path.moveTo(c.x() - 3.5, c.y() - 6.0)
@@ -109,8 +118,7 @@ class Slider(QSlider):
         pad = T.SCRUB_PAD
         gw = max(self.width() - 2 * pad, 1)
         frac = min(1.0, max(0.0, (e.position().x() - pad) / gw))
-        self.setValue(round(self.minimum()
-                            + frac * (self.maximum() - self.minimum())))
+        self.setValue(round(self.minimum() + frac * (self.maximum() - self.minimum())))
         e.accept()
 
     mouseMoveEvent = mousePressEvent
@@ -123,8 +131,7 @@ class SpinBox(QDoubleSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedWidth(T.FIELD_W)
-        self.setAlignment(Qt.AlignmentFlag.AlignRight
-                          | Qt.AlignmentFlag.AlignVCenter)
+        self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.lineEdit().setTextMargins(0, 0, T.ARROW_W, 0)
 
     def paintEvent(self, event) -> None:
@@ -146,8 +153,9 @@ class Combo(QComboBox):
         super().paintEvent(event)
         q = QPainter(self)
         q.setRenderHint(QPainter.RenderHint.Antialiasing)
-        chevron(q, self.width() - 1.0 - (T.ARROW_W + 6) / 2.0,
-                self.height() / 2.0, T.TEXT_3)
+        chevron(
+            q, self.width() - 1.0 - (T.ARROW_W + 6) / 2.0, self.height() / 2.0, T.TEXT_3
+        )
         q.end()
 
 
@@ -176,12 +184,23 @@ class Check(QAbstractButton):
         q.setBrush(QColor(T.ACCENT if on else T.SURFACE))
         q.drawRoundedRect(body, T.RADIUS_CTRL, T.RADIUS_CTRL)
         if on:
-            q.setPen(QPen(QColor("#ffffff"), 2.0, Qt.PenStyle.SolidLine,
-                          Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            q.setPen(
+                QPen(
+                    QColor("#ffffff"),
+                    2.0,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                )
+            )
             c = body.center()
-            q.drawPolyline([QPointF(c.x() - 4.0, c.y() + 0.2),
-                            QPointF(c.x() - 1.2, c.y() + 3.2),
-                            QPointF(c.x() + 4.2, c.y() - 3.4)])
+            q.drawPolyline(
+                [
+                    QPointF(c.x() - 4.0, c.y() + 0.2),
+                    QPointF(c.x() - 1.2, c.y() + 3.2),
+                    QPointF(c.x() + 4.2, c.y() - 3.4),
+                ]
+            )
         q.end()
 
 
@@ -203,8 +222,10 @@ class SegmentedControl(QWidget):
     def _chip(self) -> tuple[int, int]:
         # Measured at layout time, after the stylesheet has resolved the font.
         fm = self.fontMetrics()
-        return (max(fm.horizontalAdvance(t) for t in self.labels)
-                + 2 * T.PAD_PANEL + 4, fm.height() + 2 * T.PAD_ICON)
+        return (
+            max(fm.horizontalAdvance(t) for t in self.labels) + 2 * T.PAD_PANEL + 4,
+            fm.height() + 2 * T.PAD_ICON,
+        )
 
     def sizeHint(self) -> QSize:
         w, h = self._chip()
@@ -237,13 +258,15 @@ class SegmentedControl(QWidget):
 
         chip_w = (self.width() - 2 * self.pad) / len(self.labels)
         for i, text in enumerate(self.labels):
-            chip = QRectF(self.pad + i * chip_w, self.pad, chip_w,
-                          self.height() - 2 * self.pad)
+            chip = QRectF(
+                self.pad + i * chip_w, self.pad, chip_w, self.height() - 2 * self.pad
+            )
             if i == self._active:
                 q.setPen(Qt.PenStyle.NoPen)
                 q.setBrush(QColor(T.ACCENT))
-                q.drawRoundedRect(chip.adjusted(1, 1, -1, -1),
-                                  T.RADIUS_CTRL - 1, T.RADIUS_CTRL - 1)
+                q.drawRoundedRect(
+                    chip.adjusted(1, 1, -1, -1), T.RADIUS_CTRL - 1, T.RADIUS_CTRL - 1
+                )
                 q.setPen(QColor("#ffffff"))
             else:
                 q.setPen(QColor(T.TEXT_2))
@@ -270,19 +293,15 @@ class StatusPill(QLabel):
         super().__init__("", parent)
         self.alert = False
         self.statuses = statuses
-        self.setContentsMargins(T.PAD_PILL_X, T.PAD_PILL_Y,
-                                T.PAD_PILL_X, T.PAD_PILL_Y)
+        self.setContentsMargins(T.PAD_PILL_X, T.PAD_PILL_Y, T.PAD_PILL_X, T.PAD_PILL_Y)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed,
-                           QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
 
     def sizeHint(self) -> QSize:
         fm = self.fontMetrics()
-        widest = max((fm.horizontalAdvance(t) for t in self.statuses),
-                     default=0)
+        widest = max((fm.horizontalAdvance(t) for t in self.statuses), default=0)
         m = self.contentsMargins()
-        return QSize(widest + m.left() + m.right(),
-                     fm.height() + m.top() + m.bottom())
+        return QSize(widest + m.left() + m.right(), fm.height() + m.top() + m.bottom())
 
     minimumSizeHint = sizeHint
 
@@ -299,11 +318,11 @@ class StatusPill(QLabel):
         q = QPainter(self)
         q.setRenderHint(QPainter.RenderHint.Antialiasing)
         m = self.contentsMargins()
-        w = min(float(self.width()),
-                self.fontMetrics().horizontalAdvance(self.text())
-                + m.left() + m.right())
-        body = QRectF((self.width() - w) / 2 + 0.5, 0.5, w - 1.0,
-                      self.height() - 1.0)
+        w = min(
+            float(self.width()),
+            self.fontMetrics().horizontalAdvance(self.text()) + m.left() + m.right(),
+        )
+        body = QRectF((self.width() - w) / 2 + 0.5, 0.5, w - 1.0, self.height() - 1.0)
         r = body.height() / 2
         if self.alert:
             q.setPen(Qt.PenStyle.NoPen)

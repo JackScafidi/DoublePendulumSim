@@ -60,9 +60,15 @@ def quantise_angle(theta: float, cpr: int | None) -> float:
     return round(theta / q) * q
 
 
-def measure(t: float, s: np.ndarray, st: MotorState, dt: float,
-            p: Params, fid: Fidelity = IDEAL,
-            rng: np.random.Generator | None = None) -> Measurement:
+def measure(
+    t: float,
+    s: np.ndarray,
+    st: MotorState,
+    dt: float,
+    p: Params,
+    fid: Fidelity = IDEAL,
+    rng: np.random.Generator | None = None,
+) -> Measurement:
     """Build a measurement from the true state and the motor's own counter.
 
     Noise then quantisation, in that order, because that is the order the

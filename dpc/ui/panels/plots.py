@@ -129,8 +129,7 @@ class _Plot(pg.PlotWidget):
             axis.setTickFont(QFont(mono, T.SIZE_TICK))
             # tickAlpha pins the grid to the pen's own strength; left alone,
             # pyqtgraph derives an alpha per level and the line fades out.
-            axis.setStyle(maxTickLevel=1, tickLength=3, tickTextOffset=6,
-                          tickAlpha=255)
+            axis.setStyle(maxTickLevel=1, tickLength=3, tickTextOffset=6, tickAlpha=255)
         self.getAxis("left").setGrid(255)
         # Two to eight labels an axis. Time is the one axis whose spacing is
         # known in advance, so it is set rather than negotiated.
@@ -203,27 +202,37 @@ class PlotPanel(QWidget):
 
         # Two or more series are never distinguished by colour alone, and a
         # threshold is a series as far as the key is concerned.
-        self.key_angles = LegendRow(((T.TH1, "θ₁", False),
-                                     (T.TH2, "θ₂", False),
-                                     (T.TEXT_3, "estimate", True)))
-        self.key_cart = LegendRow(((T.X_TRUE, "true", False),
-                                   (T.X_TRUE, "estimate", True),
-                                   (T.X_COUNT, "step count", True),
-                                   (T.LIMIT, "rail ends", True)))
-        self.key_accel = LegendRow(((T.A_CMD, "commanded", False),
-                                    (T.A_DEL, "delivered", False),
-                                    (T.LIMIT, "a_max", True)))
-        self.key_torque = LegendRow(((T.TAU, "τ motor", False),
-                                     (T.LIMIT, "budget", True)))
+        self.key_angles = LegendRow(
+            ((T.TH1, "θ₁", False), (T.TH2, "θ₂", False), (T.TEXT_3, "estimate", True))
+        )
+        self.key_cart = LegendRow(
+            (
+                (T.X_TRUE, "true", False),
+                (T.X_TRUE, "estimate", True),
+                (T.X_COUNT, "step count", True),
+                (T.LIMIT, "rail ends", True),
+            )
+        )
+        self.key_accel = LegendRow(
+            (
+                (T.A_CMD, "commanded", False),
+                (T.A_DEL, "delivered", False),
+                (T.LIMIT, "a_max", True),
+            )
+        )
+        self.key_torque = LegendRow(
+            ((T.TAU, "τ motor", False), (T.LIMIT, "budget", True))
+        )
 
-        for col, (title, unit, plot, key) in enumerate((
-            ("Link angles", "deg", self.angles, self.key_angles),
-            ("Cart position", "m", self.cart, self.key_cart),
-            ("Acceleration", "m/s²", self.accel, self.key_accel),
-            ("Motor torque", "mN·m", self.torque, self.key_torque),
-        )):
-            grid.addWidget(card(title, plot, unit=unit, footer=key),
-                           col // 2, col % 2)
+        for col, (title, unit, plot, key) in enumerate(
+            (
+                ("Link angles", "deg", self.angles, self.key_angles),
+                ("Cart position", "m", self.cart, self.key_cart),
+                ("Acceleration", "m/s²", self.accel, self.key_accel),
+                ("Motor torque", "mN·m", self.torque, self.key_torque),
+            )
+        ):
+            grid.addWidget(card(title, plot, unit=unit, footer=key), col // 2, col % 2)
 
         self.c_th1 = self.angles.plot(pen=_pen(T.TH1))
         self.c_th2 = self.angles.plot(pen=_pen(T.TH2))
@@ -267,9 +276,18 @@ class PlotPanel(QWidget):
         self.key_torque.set_text(1, f"budget ±{tau_mnm:.0f}")
 
     def clear_traces(self) -> None:
-        for curve in (self.c_th1, self.c_th2, self.c_th1_hat, self.c_th2_hat,
-                      self.c_xtrue, self.c_xhat, self.c_xcount,
-                      self.c_acmd, self.c_adel, self.c_tau):
+        for curve in (
+            self.c_th1,
+            self.c_th2,
+            self.c_th1_hat,
+            self.c_th2_hat,
+            self.c_xtrue,
+            self.c_xhat,
+            self.c_xcount,
+            self.c_acmd,
+            self.c_adel,
+            self.c_tau,
+        ):
             curve.setData([], [])
         for plot in (self.cart, self.accel, self.torque):
             plot.reset_peak()
@@ -311,7 +329,8 @@ class PlotPanel(QWidget):
         self.c_tau.setData(t, tau)
 
         # The limit frames the axis; the data is only allowed to widen it.
-        self.cart.fit(max(_peak(w["x_count"]),
-                          _peak(truth[:, 0]) if truth.size else 0.0))
+        self.cart.fit(
+            max(_peak(w["x_count"]), _peak(truth[:, 0]) if truth.size else 0.0)
+        )
         self.accel.fit(max(_peak(w["a_cmd"]), _peak(w["a_del"])))
         self.torque.fit(_peak(tau))

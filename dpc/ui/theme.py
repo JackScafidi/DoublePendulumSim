@@ -49,10 +49,22 @@ RAIL = "#3b414c"
 # Qt stylesheets do not honour a CSS font-family fallback list, so the family is
 # resolved against what is installed, once.
 
-SANS_PREF = ("Inter", "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI",
-             "DejaVu Sans", "Helvetica Neue")
-MONO_PREF = ("JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", "Consolas",
-             "DejaVu Sans Mono", "Menlo")
+SANS_PREF = (
+    "Inter",
+    "IBM Plex Sans",
+    "Segoe UI Variable Text",
+    "Segoe UI",
+    "DejaVu Sans",
+    "Helvetica Neue",
+)
+MONO_PREF = (
+    "JetBrains Mono",
+    "IBM Plex Mono",
+    "Cascadia Mono",
+    "Consolas",
+    "DejaVu Sans Mono",
+    "Menlo",
+)
 
 _resolved: tuple[str, str] | None = None
 
@@ -60,6 +72,7 @@ _resolved: tuple[str, str] | None = None
 def _first_installed(prefs: tuple[str, ...], fallback: str) -> str:
     try:
         from PySide6.QtGui import QFontDatabase
+
         families = set(QFontDatabase.families())
     except ImportError:
         return fallback
@@ -70,8 +83,10 @@ def fonts() -> tuple[str, str]:
     """(sans, mono) actually available. Needs a QApplication."""
     global _resolved
     if _resolved is None:
-        _resolved = (_first_installed(SANS_PREF, "sans-serif"),
-                     _first_installed(MONO_PREF, "monospace"))
+        _resolved = (
+            _first_installed(SANS_PREF, "sans-serif"),
+            _first_installed(MONO_PREF, "monospace"),
+        )
     return _resolved
 
 

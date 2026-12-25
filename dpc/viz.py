@@ -8,14 +8,15 @@ swinging pendulum does.
 import matplotlib.pyplot as plt
 import numpy as np
 
+from dpc.loop import Log
 from dpc.model import NumericModel
 from dpc.params import Params
-from dpc.loop import Log
 from dpc.simulate import Trajectory
 
 
-def plot_trajectory(tr: Trajectory, model: NumericModel, p: Params,
-                    title: str | None = None):
+def plot_trajectory(
+    tr: Trajectory, model: NumericModel, p: Params, title: str | None = None
+):
     """Angles, cart position, applied force, and energy drift.
 
     Energy drift gets its own panel rather than being folded into a summary

@@ -139,8 +139,10 @@ def _kinetic_energy(k: dict) -> sp.Expr:
 
     return sp.Rational(1, 2) * (
         (S["m_cart"] + S["m_rotor"]) * v_cart.dot(v_cart)
-        + S["m1"] * v_c1.dot(v_c1) + S["I1"] * w1 ** 2
-        + S["m2"] * v_c2.dot(v_c2) + S["I2"] * w2 ** 2
+        + S["m1"] * v_c1.dot(v_c1)
+        + S["I1"] * w1**2
+        + S["m2"] * v_c2.dot(v_c2)
+        + S["I2"] * w2**2
     )
 
 
@@ -151,9 +153,7 @@ def _potential_energy(k: dict) -> sp.Expr:
     Including it here would put a phantom downhill force on a tilted rail.
     """
     return S["g"] * (
-        S["m_cart"] * k["p_cart"][1]
-        + S["m1"] * k["p_c1"][1]
-        + S["m2"] * k["p_c2"][1]
+        S["m_cart"] * k["p_cart"][1] + S["m1"] * k["p_c1"][1] + S["m2"] * k["p_c2"][1]
     )
 
 
@@ -206,9 +206,9 @@ def derive(cfg: ModelConfig = ModelConfig()) -> Model:
 
     # Euler-Lagrange applied to the kinetic part alone, minus M*qddot, leaves
     # exactly the Coriolis and centrifugal terms.
-    euler_T = sp.Matrix([
-        sp.diff(sp.diff(T, qd[i]), t) - sp.diff(T, q[i]) for i in range(3)
-    ])
+    euler_T = sp.Matrix(
+        [sp.diff(sp.diff(T, qd[i]), t) - sp.diff(T, q[i]) for i in range(3)]
+    )
     Cqd = sp.simplify(euler_T - M * sp.Matrix(qdd))
 
     G = sp.Matrix([sp.simplify(sp.diff(V, q[i])) for i in range(3)])
@@ -276,8 +276,8 @@ class NumericModel:
         # subs() takes a Mapping whose key type is invariant, so the pairs are
         # collected under the type it declares rather than under their own.
         sub: dict[sp.Basic | complex, sp.Basic | complex] = {}
-        sub.update(zip(q, pq))
-        sub.update(zip(qd, pv))
+        sub.update(zip(q, pq, strict=True))
+        sub.update(zip(qd, pv, strict=True))
 
         def plain(expr):
             return sp.Matrix(expr).subs(sub)
@@ -295,22 +295,23 @@ class NumericModel:
         self._G = sp.lambdify((pq, PARAM_SYMS), G_p, "numpy")
         self._Cqd = sp.lambdify((pq, pv, PARAM_SYMS), plain(model.Cqd_sym), "numpy")
         self._Ffric = sp.lambdify((pv, PARAM_SYMS), plain(model.Ffric_sym), "numpy")
-        self._E = sp.lambdify((pq, pv, PARAM_SYMS),
-                              (model.T_sym + model.V_sym).subs(sub), "numpy")
+        self._E = sp.lambdify(
+            (pq, pv, PARAM_SYMS), (model.T_sym + model.V_sym).subs(sub), "numpy"
+        )
 
     def M(self, qv, p: Params) -> np.ndarray:
         return np.asarray(self._M(tuple(qv), p.vector()), dtype=float)
 
     def Cqd(self, qv, vv, p: Params) -> np.ndarray:
-        return np.asarray(self._Cqd(tuple(qv), tuple(vv), p.vector()),
-                          dtype=float).reshape(3)
+        return np.asarray(
+            self._Cqd(tuple(qv), tuple(vv), p.vector()), dtype=float
+        ).reshape(3)
 
     def G(self, qv, p: Params) -> np.ndarray:
         return np.asarray(self._G(tuple(qv), p.vector()), dtype=float).reshape(3)
 
     def Ffric(self, vv, p: Params) -> np.ndarray:
-        return np.asarray(self._Ffric(tuple(vv), p.vector()),
-                          dtype=float).reshape(3)
+        return np.asarray(self._Ffric(tuple(vv), p.vector()), dtype=float).reshape(3)
 
     def energy(self, s, p: Params) -> float:
         """Total mechanical energy T + V. Conserved exactly when friction is

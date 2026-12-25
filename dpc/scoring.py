@@ -71,23 +71,23 @@ class Score:
         st = "—" if math.isnan(self.settle_time) else f"{self.settle_time:.2f}"
         out = [
             ("settle time", st, "s"),
-            ("max angle error", f"{math.degrees(self.max_angle_err):.1f}",
-             "deg"),
-            ("rms angle error", f"{math.degrees(self.rms_angle_err):.2f}",
-             "deg"),
-            ("final angle error",
-             f"{math.degrees(self.final_angle_err):.2f}", "deg"),
+            ("max angle error", f"{math.degrees(self.max_angle_err):.1f}", "deg"),
+            ("rms angle error", f"{math.degrees(self.rms_angle_err):.2f}", "deg"),
+            ("final angle error", f"{math.degrees(self.final_angle_err):.2f}", "deg"),
             ("max cart travel", f"{self.max_cart_travel * 100:.1f}", "cm"),
             ("effort ∫u²dt", f"{self.effort:.2f}", "m²/s³"),
             ("rail contact", f"{self.rail_ticks}", "ticks"),
         ]
-        out += [(k, f"{v:.4g}" if isinstance(v, float) else str(v), "")
-                for k, v in self.extra.items()]
+        out += [
+            (k, f"{v:.4g}" if isinstance(v, float) else str(v), "")
+            for k, v in self.extra.items()
+        ]
         return out
 
 
-def score_window(log: Log, t0: float, t1: float, label: str = "run",
-                 band: Band = Band()) -> Score:
+def score_window(
+    log: Log, t0: float, t1: float, label: str = "run", band: Band = Band()
+) -> Score:
     """Metrics over ticks with t0 <= t <= t1."""
     t = log.t
     sel = (t >= t0 - 1e-12) & (t <= t1 + 1e-12)
@@ -115,7 +115,9 @@ def score_window(log: Log, t0: float, t1: float, label: str = "run",
 
     dt = float(np.median(np.diff(tt))) if tt.size > 1 else 0.0
     return Score(
-        label=label, t0=float(tt[0]), t1=float(tt[-1]),
+        label=label,
+        t0=float(tt[0]),
+        t1=float(tt[-1]),
         settle_time=settle,
         max_angle_err=float(worst.max()),
         max_cart_travel=float(np.abs(s[:, 0]).max()),

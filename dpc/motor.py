@@ -98,8 +98,14 @@ def step_count(st: MotorState, p: Params) -> int:
     return int(round(st.x_count / p.drive.step_res))
 
 
-def step(model: NumericModel, a_cmd: float, s: np.ndarray, st: MotorState,
-         dt: float, p: Params) -> MotorOut:
+def step(
+    model: NumericModel,
+    a_cmd: float,
+    s: np.ndarray,
+    st: MotorState,
+    dt: float,
+    p: Params,
+) -> MotorOut:
     """Apply one control tick's worth of hardware reality to a command."""
     d = p.drive
 
@@ -204,6 +210,13 @@ def step(model: NumericModel, a_cmd: float, s: np.ndarray, st: MotorState,
         tau=tau,
         slipped=slipped,
         pinned=pinned,
-        state=replace(st, a_lag=a_lag, v_count=v_count, x_count=x_count,
-                      n_slip=n_slip, slip_accum=slip_accum, n_pin=n_pin),
+        state=replace(
+            st,
+            a_lag=a_lag,
+            v_count=v_count,
+            x_count=x_count,
+            n_slip=n_slip,
+            slip_accum=slip_accum,
+            n_pin=n_pin,
+        ),
     )

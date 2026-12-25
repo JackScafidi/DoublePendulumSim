@@ -4,11 +4,17 @@ import dpc.model as m
 from dpc.model import ModelConfig, _kinematics, q
 
 
-def _at(expr, x=0.0, th1=0.0, th2=0.0, l1=0.20, l2=0.20, lc1=0.12, lc2=0.10,
-        phi=0.0):
-    subs = {q[0]: x, q[1]: th1, q[2]: th2,
-            m.S["l1"]: l1, m.S["l2"]: l2, m.S["lc1"]: lc1,
-            m.S["lc2"]: lc2, m.S["phi"]: phi}
+def _at(expr, x=0.0, th1=0.0, th2=0.0, l1=0.20, l2=0.20, lc1=0.12, lc2=0.10, phi=0.0):
+    subs = {
+        q[0]: x,
+        q[1]: th1,
+        q[2]: th2,
+        m.S["l1"]: l1,
+        m.S["l2"]: l2,
+        m.S["lc1"]: lc1,
+        m.S["lc2"]: lc2,
+        m.S["phi"]: phi,
+    }
     return sp.Matrix(expr).subs(subs).evalf()
 
 
@@ -22,7 +28,7 @@ def test_upright_puts_elbow_directly_above_the_cart():
 def test_upright_stacks_link2_com_above_the_elbow():
     k = _kinematics(ModelConfig())
     p = _at(k["p_c2"], th1=0.0, th2=0.0)
-    assert abs(float(p[1]) - 0.30) < 1e-12          # l1 + lc2
+    assert abs(float(p[1]) - 0.30) < 1e-12  # l1 + lc2
 
 
 def test_positive_theta_tips_the_link_toward_plus_x():

@@ -18,6 +18,8 @@ decorating it. It shows up in the dashboard's Experiments tab automatically.
     t_max   s. Hard stop, even if the tree has not finished.
     score   optional function(Log) -> list[Score]; defaults to
             scoring.default_score (whole run plus one block per controller).
+            The score measures error from rig.ref, which RunController sets
+            and which otherwise stays upright (zeros) unless you set it.
 
 The function is called again on every start and restart, so build fresh
 controllers inside it. Never share one controller object between runs.
@@ -25,13 +27,24 @@ controllers inside it. Never share one controller object between runs.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import numpy as np
 
-from dpc.commands import (Command, Deadline, Hold, Instant, Parallel, Race,  # noqa: F401
-                          Run, RunController, Sequential, Wait, WaitUntil)
+from dpc.commands import (  # noqa: F401
+    Command,
+    Deadline,
+    Hold,
+    Instant,
+    Parallel,
+    Race,
+    Run,
+    RunController,
+    Sequential,
+    Wait,
+    WaitUntil,
+)
 from dpc.params import Params
 from dpc.scenarios import by_key
 from dpc.scoring import default_score
@@ -56,17 +69,27 @@ class Experiment:
 EXPERIMENTS: dict[str, Experiment] = {}
 
 
-def experiment(label: str, start: str | np.ndarray = "hanging",
-               t_max: float = 10.0, score: Callable | None = None):
+def experiment(
+    label: str,
+    start: str | np.ndarray = "hanging",
+    t_max: float = 10.0,
+    score: Callable | None = None,
+):
     """Register the decorated function as an experiment."""
     s0 = by_key(start).s0 if isinstance(start, str) else np.asarray(start)
 
     def wrap(fn: Callable[[Params], Command]):
         EXPERIMENTS[fn.__name__] = Experiment(
-            key=fn.__name__, label=label, build=fn, start=np.array(s0, float),
-            t_max=t_max, score=score or default_score,
-            note=(fn.__doc__ or "").strip())
+            key=fn.__name__,
+            label=label,
+            build=fn,
+            start=np.array(s0, float),
+            t_max=t_max,
+            score=score or default_score,
+            note=(fn.__doc__ or "").strip(),
+        )
         return fn
+
     return wrap
 
 
@@ -74,11 +97,15 @@ def experiment(label: str, start: str | np.ndarray = "hanging",
 # A working example that needs no controller of yours
 # --------------------------------------------------------------------------
 
+
 @experiment("Push left, then right", start="hanging", t_max=6.0)
 def push_left_right(p: Params) -> Command:
     """Open-loop pushes from hanging: no controller, just the motor. Shows what
     a command alone does to the links, and exercises the framework end to end."""
     return Sequential(
+        # Score against hanging, not upright: there is no controller here to
+        # set a reference, and rig.ref defaults to upright.
+        Instant(lambda rig: setattr(rig, "ref", HANGING), name="score vs hanging"),
         Hold(-2.0, duration=0.3, name="push left"),
         Hold(+2.0, duration=0.3, name="brake"),
         Wait(1.5),

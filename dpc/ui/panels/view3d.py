@@ -33,8 +33,7 @@ TRAIL_LEN = 90
 GROUND_GAP = 0.05
 """m between the lowest reach of the hanging pendulum and the ground grid."""
 
-PART_COLOUR = {"rail": T.INK_FAINT, "cart": T.CART_FILL,
-               "link1": T.TH1, "link2": T.TH2}
+PART_COLOUR = {"rail": T.RAIL, "cart": T.CART_FILL, "link1": T.TH1, "link2": T.TH2}
 """Flat fills. The links wear their signal colours so the view keys to the
 theta plots; cart and rail stay neutral."""
 
@@ -154,14 +153,19 @@ class View3DPanel(QWidget):
 
         if SHADER not in shaders.ShaderProgram.names:
             shaded = shaders.getShaderProgram("shaded")
-            shaders.ShaderProgram(SHADER, [shaded.shaders[0],
-                                           shaders.FragmentShader(_LIGHT_FRAG)])
+            shaders.ShaderProgram(
+                SHADER, [shaded.shaders[0], shaders.FragmentShader(_LIGHT_FRAG)]
+            )
         self._view = gl.GLViewWidget()
-        self._view.setBackgroundColor(QColor(T.SURFACE_SUNKEN))
+        self._view.setBackgroundColor(QColor(T.SURFACE_ALT))
         self._items["grid"] = gl.GLGridItem(color=QColor(T.GRID))
         self._items["trail"] = gl.GLLinePlotItem(
-            pos=np.zeros((2, 3)), width=2.0, antialias=True,
-            color=_rgba(T.TH2, T.TRAIL_ALPHA / 255), glOptions="translucent")
+            pos=np.zeros((2, 3)),
+            width=2.0,
+            antialias=True,
+            color=_rgba(T.TH2, T.TRAIL_ALPHA / 255),
+            glOptions="translucent",
+        )
         for item in self._items.values():
             self._view.addItem(item)
         self._set(self._geom)
@@ -174,9 +178,12 @@ class View3DPanel(QWidget):
         for name, (v, f) in part_meshes(geom).items():
             if name in self._items:
                 self._view.removeItem(self._items[name])
-            item = gl.GLMeshItem(meshdata=gl.MeshData(vertexes=v, faces=f),
-                                 color=_rgba(PART_COLOUR[name]),
-                                 shader=SHADER, smooth=False)
+            item = gl.GLMeshItem(
+                meshdata=gl.MeshData(vertexes=v, faces=f),
+                color=_rgba(PART_COLOUR[name]),
+                shader=SHADER,
+                smooth=False,
+            )
             self._view.addItem(item)
             self._items[name] = item
 
@@ -188,9 +195,12 @@ class View3DPanel(QWidget):
         grid.resetTransform()
         grid.translate(0.0, 0.0, -reach - GROUND_GAP)
 
-        self._view.setCameraPosition(pos=QVector3D(0.0, 0.0, 0.0),
-                                     distance=1.25 * span,
-                                     elevation=14, azimuth=-72)
+        self._view.setCameraPosition(
+            pos=QVector3D(0.0, 0.0, 0.0),
+            distance=1.25 * span,
+            elevation=14,
+            azimuth=-72,
+        )
         self._reset()
 
     def _reset(self) -> None:

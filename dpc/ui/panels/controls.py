@@ -66,13 +66,14 @@ class ExperimentPanel(QWidget):
         h.addWidget(self.experiment)
 
         h.addSpacing(T.PAD_PANEL)
-        self.fidelity = SegmentedControl(
-            tuple(k.capitalize() for k in FIDELITIES))
+        self.fidelity = SegmentedControl(tuple(k.capitalize() for k in FIDELITIES))
         self.fidelity.setToolTip(
             "Ideal: true state, exact commands.\n"
-            "Hardware: encoder noise, estimator, motor limits, one tick late.")
+            "Hardware: encoder noise, estimator, motor limits, one tick late."
+        )
         self.fidelity.selected.connect(
-            lambda i: self.fidelity_changed.emit(FIDELITIES[i]))
+            lambda i: self.fidelity_changed.emit(FIDELITIES[i])
+        )
         h.addWidget(self.fidelity)
 
         h.addSpacing(T.PAD_PANEL)
@@ -136,10 +137,10 @@ class TransportPanel(QWidget):
         self.status = StatusPill(STATUSES)
         h.addWidget(self.status)
 
-        self.speeds = SegmentedControl(tuple(f"{s:g}×" for s in self.SPEEDS),
-                                       active=self.SPEEDS.index(1.0))
-        self.speeds.selected.connect(
-            lambda i: self.speed_changed.emit(self.SPEEDS[i]))
+        self.speeds = SegmentedControl(
+            tuple(f"{s:g}×" for s in self.SPEEDS), active=self.SPEEDS.index(1.0)
+        )
+        self.speeds.selected.connect(lambda i: self.speed_changed.emit(self.SPEEDS[i]))
         h.addWidget(self.speeds)
 
     def _on_play(self, on: bool) -> None:

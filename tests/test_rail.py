@@ -12,15 +12,14 @@ import numpy as np
 import pytest
 
 from dpc.commands import Command, Hold
-from dpc.fidelity import Fidelity
-
 from dpc.dynamics import deriv_accel
+from dpc.fidelity import Fidelity
+from dpc.loop import run
 from dpc.model import ModelConfig, build
 from dpc.motor import MotorState, step
 from dpc.params import EFFECTIVE_NAMES, Control, Drive, Params
 from dpc.rail import impact, side
 from dpc.scenarios import by_key
-from dpc.loop import run
 from dpc.simulate import rk4_step
 from dpc.ui.source import SimSource
 
@@ -35,6 +34,7 @@ HANGING = np.array([0.0, np.pi, np.pi, 0.0, 0.0, 0.0])
 # --------------------------------------------------------------------------
 # Where the wall is.
 # --------------------------------------------------------------------------
+
 
 def test_the_rail_is_a_metre_of_travel():
     p = Params()
@@ -66,6 +66,7 @@ def test_side_names_the_stop_the_cart_is_against():
 # The impact itself.
 # --------------------------------------------------------------------------
 
+
 def test_the_cart_ends_the_impact_at_exactly_zero_velocity():
     p = Params()
     s = np.array([p.x_lim + 0.001, 2.0, 2.4, 0.8, 1.5, -1.2])
@@ -85,8 +86,10 @@ def test_the_links_are_kicked_through_the_mass_matrix():
 
 def test_the_impact_cannot_create_energy():
     p = Params()
-    for s in (np.array([p.x_lim, 2.0, 2.4, 0.8, 1.5, -1.2]),
-              np.array([-p.x_lim, 0.3, -0.5, -0.6, -0.9, 0.4])):
+    for s in (
+        np.array([p.x_lim, 2.0, 2.4, 0.8, 1.5, -1.2]),
+        np.array([-p.x_lim, 0.3, -0.5, -0.6, -0.9, 0.4]),
+    ):
         out = impact(M, s, p)
         assert M.energy(out, p) <= M.energy(s, p) + 1e-12
 
@@ -122,13 +125,13 @@ def test_the_stop_pushes_and_never_pulls():
 # The closed loop: the cart never leaves the rail.
 # --------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("a", [2.0, -2.0])
 def test_a_constant_push_parks_the_cart_on_the_stop(a):
     """Drive hard enough for long enough and the cart arrives at the stop,
     stops dead, and stays there for the rest of the run."""
     p = Params()
-    r = run(M, HANGING, Hold(a), p, t_end=2.0, ts=TS,
-            substeps=2, fidelity=MOTOR)
+    r = run(M, HANGING, Hold(a), p, t_end=2.0, ts=TS, substeps=2, fidelity=MOTOR)
     x, xdot = r.s[:, 0], r.s[:, 3]
 
     assert np.max(np.abs(x)) == pytest.approx(p.x_lim, abs=1e-12)
@@ -141,8 +144,7 @@ def test_a_constant_push_parks_the_cart_on_the_stop(a):
 
 
 def test_the_run_records_the_ticks_spent_against_a_stop():
-    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS,
-            substeps=2, fidelity=MOTOR)
+    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS, substeps=2, fidelity=MOTOR)
     assert r.pinned.shape == r.slipped.shape
     assert r.pinned.dtype == bool
     assert not r.pinned[0]
@@ -152,6 +154,7 @@ def test_the_run_records_the_ticks_spent_against_a_stop():
 # --------------------------------------------------------------------------
 # The step generator's own copy of the wall.
 # --------------------------------------------------------------------------
+
 
 def _p_motor(**drive) -> Params:
     """Limits wound out of the way: this is about the stop, nothing else.
@@ -198,8 +201,7 @@ def test_the_generator_delivers_nothing_into_a_wall():
     """Pinned, the firmware is clamping its own motion at the stop, so nothing
     at all leaves the step generator. A residual acceleration here would be
     integrated by the plant and kick the links on every substep."""
-    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS,
-            substeps=2, fidelity=MOTOR)
+    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS, substeps=2, fidelity=MOTOR)
     assert r.pinned.any()
     assert np.all(r.a_del[r.pinned] == 0.0)
     assert np.all(np.isfinite(r.tau[r.pinned]))
@@ -226,12 +228,11 @@ def test_the_links_see_a_fixed_pivot_while_the_counter_is_pinned():
     cart, so across a pinned stretch the links must evolve exactly as they
     would about a pivot nailed to the stop. The only impulse they ever feel is
     the one real contact."""
-    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS,
-            substeps=2, fidelity=MOTOR)
+    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS, substeps=2, fidelity=MOTOR)
 
     i1 = len(r.t) - 1
     i0 = i1 - 100
-    assert r.pinned[i0:i1 + 1].all()
+    assert r.pinned[i0 : i1 + 1].all()
 
     def f(state: np.ndarray, u: float) -> np.ndarray:
         return deriv_accel(M, state, u, P)

@@ -243,16 +243,19 @@ class AnimationPanel(QWidget):
 
     def _draw_rail(self, q, to_px, x_lim) -> None:
         a, b = to_px(-x_lim, 0.0), to_px(x_lim, 0.0)
-        rail = QPen(QColor(T.RAIL), T.RAIL_W, Qt.PenStyle.SolidLine,
-                    Qt.PenCapStyle.RoundCap)
+        rail = QPen(
+            QColor(T.RAIL), T.RAIL_W, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
+        )
         q.setPen(rail)
         q.drawLine(a, b)
 
         # The end stops, in the rail's own pen: they are the same piece of
         # hardware, and they are where the cart actually stops.
         for end in (a, b):
-            q.drawLine(QPointF(end.x(), end.y() - T.STOP_H),
-                       QPointF(end.x(), end.y() + T.STOP_H))
+            q.drawLine(
+                QPointF(end.x(), end.y() - T.STOP_H),
+                QPointF(end.x(), end.y() + T.STOP_H),
+            )
 
     def _draw_hint(self, q) -> None:
         q.setPen(QColor(T.TEXT_3))
@@ -281,8 +284,7 @@ class AnimationPanel(QWidget):
         h = w * T.CART_ASPECT
         return QRectF(centre.x() - w / 2.0, centre.y() - h / 2.0, w, h)
 
-    def _draw_ghost_cart(self, q, to_px, s: Sample, p: Params,
-                         k: float) -> None:
+    def _draw_ghost_cart(self, q, to_px, s: Sample, p: Params, k: float) -> None:
         """Where the step counter believes the cart is.
 
         With slip disabled this sits exactly on the cart. Enable slip and the
@@ -294,11 +296,13 @@ class AnimationPanel(QWidget):
         col.setAlpha(T.GHOST_ALPHA)
         q.setPen(QPen(col, T.CART_EDGE_W, Qt.PenStyle.DashLine))
         q.setBrush(Qt.BrushStyle.NoBrush)
-        q.drawRoundedRect(self._cart_rect(to_px(s.x_count, 0.0), p, k),
-                          T.CART_RADIUS, T.CART_RADIUS)
+        q.drawRoundedRect(
+            self._cart_rect(to_px(s.x_count, 0.0), p, k), T.CART_RADIUS, T.CART_RADIUS
+        )
 
-    def _draw_mechanism(self, q, to_px, s: Sample, e: dict, p: Params,
-                        k: float) -> None:
+    def _draw_mechanism(
+        self, q, to_px, s: Sample, e: dict, p: Params, k: float
+    ) -> None:
         th1, _ = self._angles(s)
         x = self._cart_x(s)
 
@@ -307,8 +311,9 @@ class AnimationPanel(QWidget):
         # object on the page -- an empty input box on a hairline.
         q.setPen(QPen(QColor(T.CART_EDGE), T.CART_EDGE_W))
         q.setBrush(QColor(T.CART_FILL))
-        q.drawRoundedRect(self._cart_rect(to_px(x, 0.0), p, k),
-                          T.CART_RADIUS, T.CART_RADIUS)
+        q.drawRoundedRect(
+            self._cart_rect(to_px(x, 0.0), p, k), T.CART_RADIUS, T.CART_RADIUS
+        )
         q.setBrush(Qt.BrushStyle.NoBrush)
 
         ey, tx, ty = self._joints(s, p)
@@ -317,8 +322,14 @@ class AnimationPanel(QWidget):
         pivot, elbow, tip = to_px(x, 0.0), to_px(ex, ey), to_px(tx, ty)
 
         for a, b, colour in ((pivot, elbow, T.TH1), (elbow, tip, T.TH2)):
-            q.setPen(QPen(QColor(colour), T.LINK_W, Qt.PenStyle.SolidLine,
-                          Qt.PenCapStyle.RoundCap))
+            q.setPen(
+                QPen(
+                    QColor(colour),
+                    T.LINK_W,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                )
+            )
             q.drawLine(a, b)
 
         # Hollow joints: a ring in the link colour over the window ground, so
@@ -346,6 +357,8 @@ class AnimationPanel(QWidget):
         if s is None:
             return ""
         th1, th2 = self._angles(s)
-        return (f"θ₁ {math.degrees(th1):7.1f}°   "
-                f"θ₂ {math.degrees(th2):7.1f}°   "
-                f"x {self._cart_x(s):7.3f} m")
+        return (
+            f"θ₁ {math.degrees(th1):7.1f}°   "
+            f"θ₂ {math.degrees(th2):7.1f}°   "
+            f"x {self._cart_x(s):7.3f} m"
+        )
