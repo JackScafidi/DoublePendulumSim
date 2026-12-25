@@ -8,7 +8,8 @@ and a short pro and con. The long versions are in `docs/DECISIONS.md` (sim) and
 
 Merged: the refactor (#1), taste pass (#2), docs prune (#3), 3D framing (#4),
 integrator speed-up (#5), live tuning (#6), sim matched to the hardware (#7),
-saved runs and Compare (#8), the dark dashboard revamp and a motor fix (#10).
+saved runs and Compare (#8), the dark dashboard revamp (#9), a motor fix (#10),
+this report (#11) and the latest CAD with the MGN12 rail cart (#12).
 On the latest commit CI is green, ruff is clean, 289 tests pass (11 skipped
 until you write them), the dashboard imports headless, and both experiments
 run to the end in Ideal and Hardware.
@@ -50,20 +51,29 @@ Every commit is authored as you.
 | Layout | Dark docked layout: top bar, rig, one plot column on a shared time axis, inspector tabs | Plots line up in time, no duplicate readouts | Score and live values not visible together |
 | 3D | Camera distance from rail length, link reach and card shape, redone on resize | Hanging links no longer cut off | None logged |
 
-## Hardware (about $435, lean about $310)
+## Hardware, rev 2 (about $311, lean about $273)
+
+Rev 2 follows your rule of least cost for the most control performance, with
+printing and fasteners at $0. It replaced the first proposal (about $435).
 
 | # | Pick | Pro | Con |
 |---|---|---|---|
-| 1 | NEMA 17 48 mm dual shaft + TMC2209, 24 V, 20T GT2 belt | Cheap, matches the acceleration-command model | Can skip steps; torque drops above about 0.7 m/s |
-| 2 | Second MT6701 on the motor's rear shaft for cart x | Real x measurement for $8, catches lost steps | Doesn't see belt stretch |
-| 3 | 2040 V-slot, 1250 mm, Delrin V wheels, ±440 mm soft travel | Rail and frame in one part | Wheel play; MGN12 (about $67) is stiffer |
-| 4 | 0.30 m + 0.30 m carbon tube links | 20% slower unstable poles than 0.20 m | Needs 0.6 m of swing space |
-| 5 | AMT102-V on the shoulder, 8192 counts | Quadrature on a timer, no CPU cost | $36 |
-| 6 | MT6701 on the elbow over SSI through a 6-wire slip ring | Full rotation, absolute reading | Slip ring rated 300 rpm |
-| 7 | 608 and 625 bearings, shields off, degreased | Low friction, which mattered most in the closest build | Need light oil now and then |
-| 8 | NUCLEO-H723ZG | Room for MPC on the board | $40 vs $20 for a G474RE |
-| 9 | Printed feet on a table edge | No tall frame | Swing space must be kept clear |
-| 10 | Fused 24 V brick, pendant E-stop with 2 NC contacts, limit switches on driver EN, TPU bumpers | Stops that don't depend on your firmware | About $35 more |
+| 1 | NEMA 17 48 mm dual shaft + TMC2209, 24 V, 20T GT2, driver at 1.4 A | Cheap, matches the acceleration-command model | Can skip steps; torque falls above about 0.7 m/s |
+| 2 | MT6701 on the motor's rear shaft for cart x | The only real x measurement, catches lost steps, $8 | Doesn't see belt stretch |
+| 3 | 2040 extrusion, 1250 mm, as the straight base | Any 2040 works | Must be straight for the rail |
+| 4 | 1000 mm MGN12 rail with one MGN12H carriage (your suggestion) | No play, friction well under 1 N and steady | About $45 more (not confirmed); clean and regrease a gritty carriage |
+| 5 | Printed PETG box-section links, 20 x 10 mm, hollow for wires | $34 cheaper than carbon tubes, similar stiffness | 36 g vs 12 g each, fastest pole 8.4 to 9.6 rad/s |
+| 6 | AMT102-V on the shoulder, 8192 counts (kept, your call) | Quadrature on a timer, no CPU cost | $36 |
+| 7 | MT6701 on the elbow through a 6-wire 12 mm slip ring | Full rotation for swing-up, absolute reading | Check the slip ring's neck fits the 6 mm coupler |
+| 8 | NUCLEO-G474RE | $20 cheaper, runs LQR, PID, swing-up and a Kalman filter at 1 kHz | MPC starts on the laptop; H723 is the upgrade |
+| 9 | Hybrid mode: laptop runs the controller over the Nucleo's USB serial, board does steps, encoders, limits | $0, no Thunderbolt board needed | 250 to 500 Hz with Windows spikes; 20 ms watchdog stops the cart |
+| 10 | Inline 24 V switch instead of an E-stop (your call), limit switches still cut driver EN | $25 cheaper | No latched stop; firmware must latch a fault on 24 V drop |
+| 11 | Printed feet on a table edge | No tall frame | Keep about 0.7 m clear in front |
+| 12 | 608 and 625 bearings, shields off, degreased | Low joint friction, which mattered most in the closest build | Need light oil now and then |
+
+Stress check: all printed parts pass in PETG. The bumper hit on the cart is the
+closest call at a factor of 2.22 against a target of 2, so keep the software
+speed limit.
 
 ## Sim matched to the hardware
 
@@ -73,10 +83,12 @@ Every commit is authored as you.
 | 22 | Masses, COMs, inertias from the CAD | One source, a test fails if they drift | Printed parts counted solid, so they read high |
 | 23 | m_rotor 1.33 to 0.229 kg | Old value was about 7x a real NEMA 17 | Assumes a rigid belt |
 | 24 | r_pulley 6.366 mm, tau_hold 0.41 N m, v_max 0.7 m/s | Datasheet values | a_max kept at a conservative 10 m/s² |
-| 25 | End stops at the bumpers (±484 mm); ±440 mm is `x_soft`, not enforced | Plant stops where hardware stops | Nothing stops a law that ignores `x_soft` |
+| 25 | End stops at the bumpers (±470 mm, so the carriage can't leave the rail); ±440 mm is `x_soft`, not enforced | Plant stops where hardware stops | Nothing stops a law that ignores `x_soft` |
 | 26 | Hardware preset uses per-joint encoders and a cart encoder | x follows the real cart when steps are lost | Renamed a Fidelity field |
 | 27 | Elbow reading is relative to link 1 | Shoulder error carries into th2 as on the bench | One noise figure for all sensors |
 | 28 | 3D view draws the CAD STLs when l1 matches | New CAD is a file copy | 1.5 MB of meshes in the repo |
+| 31 | Latest CAD pulled in: cart 0.353 kg on the MGN12 carriage, rail_len 0.940 | Sim tracks the parts you'll build | Cart counted solid, reads high until weighed |
+| 32 | Rail friction stays at zero | Doesn't guess a number; Ideal and Hardware share one plant | No rail friction in the sim until you measure it with a pull test |
 
 ## Bug found and fixed: Hardware-mode drift
 
@@ -101,11 +113,11 @@ Hardware golden runs changed.
 - `dpc/experiments.py`: your experiments; two commented examples wait on the controllers.
 - `tests/yours/`: the 11 skipped test skeletons.
 - `dpc/estimation.py`: a Kalman filter or observer, if you want one.
-- Firmware: the ±440 mm soft limit, fault latching and the limit-switch wiring.
+- Firmware: the ±440 mm soft limit, fault latching (24 V drop, watchdog, limits), the USB link and the limit-switch wiring.
 
 ## Worth checking
 
-- The CAD mass properties treat the link beams as printed PETG, while the
-  hardware pick is carbon tubes. Weigh the real parts and update `params.py`.
+- The CAD counts printed parts as solid, so the cart and hubs read heavy.
+  Weigh the real parts and update `params.py`.
 - Sensor noise (2e-4 rad) and the one-tick delay are still placeholders.
 - Have someone qualified look over the hardware before it runs.
