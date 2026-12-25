@@ -15,6 +15,7 @@ Interface the dashboard relies on:
     .set_geometry(geom: RigGeometry) -> None
 """
 
+import math
 from collections import deque
 
 import numpy as np
@@ -196,12 +197,27 @@ class View3DPanel(QWidget):
         grid.translate(0.0, 0.0, -reach - GROUND_GAP)
 
         self._view.setCameraPosition(
-            pos=QVector3D(0.0, 0.0, 0.0),
-            distance=1.25 * span,
-            elevation=14,
-            azimuth=-72,
+            pos=QVector3D(0.0, 0.0, 0.0), elevation=14, azimuth=-72
         )
+        self._frame()
         self._reset()
+
+    def _frame(self) -> None:
+        """Pull the camera back until the whole rail AND the full reach of the
+        links, up and down, fit the viewport. pyqtgraph's fov is horizontal,
+        so a wide, short card is limited by its height."""
+        g = self._geom
+        reach = g.l1 + g.l2
+        half_w = 0.5 * (g.rail_len + g.cart_size[0]) + 0.1
+        half_h = reach + 0.08
+        w, h = max(self._view.width(), 1), max(self._view.height(), 1)
+        t = math.tan(math.radians(self._view.opts["fov"]) / 2)
+        self._view.setCameraPosition(distance=max(half_w, half_h * w / h) / t * 1.1)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.gl_ok:
+            self._frame()
 
     def _reset(self) -> None:
         self._trail.clear()
