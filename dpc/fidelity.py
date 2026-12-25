@@ -1,0 +1,103 @@
+"""How much of the real hardware the simulation pretends to have.
+
+Two presets, chosen by the toggle in the dashboard:
+
+    IDEAL     -- the controller sees the true state, every command is delivered
+                 exactly, and nothing is late. Use it to check that a control
+                 law is right before asking whether it is robust.
+    HARDWARE  -- the controller sees quantised, noisy encoder angles and a
+                 step-counted cart position, its state comes from an estimator,
+                 its command passes through the stepper's jerk, acceleration
+                 and speed limits, and it lands a tick late.
+
+Every field is a separate switch, so a test or an experiment can turn on one
+effect at a time and see exactly what it costs. The plant itself -- the
+equations of motion and the end stops -- is identical under both presets:
+fidelity changes what the controller sees and what the motor delivers, never
+the physics.
+
+Numbers marked PLACEHOLDER depend on parts that have not been chosen yet. The
+hardware task owns them; update them here when the BOM is settled.
+"""
+
+from dataclasses import dataclass, replace
+from typing import Literal
+
+from dpc.params import Params
+
+
+@dataclass(frozen=True)
+class Fidelity:
+    """One set of hardware effects. The defaults are the ideal sim."""
+
+    name: str = "ideal"
+
+    estimator: Literal["truth", "finite_difference"] = "truth"
+    """Where the controller's state vector comes from.
+
+    "truth" hands the controller the simulator's true 6-state. Only possible in
+    simulation, which is exactly why it is useful: it separates "is my control
+    law right" from "is my estimate good enough".
+
+    "finite_difference" builds the state from the measurement alone -- angles
+    from the encoders, x from the step counter, rates by differencing and
+    low-passing. Swap in your own estimator (a Kalman filter, say) by adding a
+    class in dpc/estimation.py and a name here.
+    """
+
+    encoder_cpr: int | None = None
+    """Counts per revolution of each angle encoder. None means the angle is
+    reported exactly. PLACEHOLDER for the hardware preset: 4096 is a 12-bit
+    magnetic encoder such as the AS5600."""
+
+    angle_noise_std: float = 0.0
+    """rad. Gaussian noise added to each angle before quantisation."""
+
+    motor_limits: bool = False
+    """Whether the stepper's jerk limit, acceleration ceiling, speed ceiling,
+    bandwidth lag and (if enabled in Drive) slip apply. Off means the cart
+    receives exactly the acceleration commanded. The end stops apply either
+    way: they are part of the plant, not the motor."""
+
+    delay_ticks: int = 0
+    """Whole control periods between computing a command and the motor seeing
+    it. One tick is the usual cost of "read sensors, compute, write at the next
+    timer interrupt" firmware."""
+
+    ts: float | None = None
+    """s. Control period override. None uses Params.ctrl.ts."""
+
+    seed: int = 0
+    """Noise seed, so a restart replays the same noise and two controllers can
+    be compared on identical data."""
+
+    def params_for(self, p: Params) -> Params:
+        """The parameter set the motor model should see under this fidelity.
+
+        With limits off, the drive's ceilings are wound out to infinity and its
+        lag to zero, so motor.step passes the command straight through while
+        still keeping its step counter and its copy of the end stops.
+        """
+        out = p
+        if not self.motor_limits:
+            inf = float("inf")
+            out = replace(out, drive=replace(
+                out.drive, a_max=inf, v_max=inf, jerk_max=inf, tau_lag=0.0,
+                slip_enable=False))
+        if self.ts is not None:
+            out = replace(out, ctrl=replace(out.ctrl, ts=self.ts))
+        return out
+
+
+IDEAL = Fidelity()
+
+HARDWARE = Fidelity(
+    name="hardware",
+    estimator="finite_difference",
+    encoder_cpr=4096,           # PLACEHOLDER: AS5600-class 12-bit encoder
+    angle_noise_std=2e-4,       # PLACEHOLDER: about a third of one count
+    motor_limits=True,
+    delay_ticks=1,
+)
+
+PRESETS: dict[str, Fidelity] = {f.name: f for f in (IDEAL, HARDWARE)}

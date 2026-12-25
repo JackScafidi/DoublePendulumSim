@@ -54,6 +54,12 @@ class Sample:
     explicitly None rather than absent means the traces that use it simply stop
     drawing when the real cart is connected, with no branching anywhere."""
 
+    x_hat: np.ndarray | None = None
+    """(6,) the state estimate the controller was given."""
+
+    ref: np.ndarray | None = None
+    """(6,) the reference the active controller was tracking."""
+
 
 @dataclass(frozen=True)
 class Command:
@@ -82,7 +88,7 @@ class SampleBuffer:
     """
 
     __slots__ = ("_n", "_cap", "_cols", "_truth", "_mode", "_slipped",
-                 "_pinned")
+                 "_pinned", "_xhat", "_ref")
 
     def __init__(self, capacity: int = 4096):
         self._n = 0
@@ -92,6 +98,8 @@ class SampleBuffer:
         self._slipped = np.zeros(self._cap, dtype=bool)
         self._pinned = np.zeros(self._cap, dtype=bool)
         self._mode: list[str] = []
+        self._xhat = np.full((self._cap, 6), np.nan)
+        self._ref = np.full((self._cap, 6), np.nan)
 
     def __len__(self) -> int:
         return self._n
@@ -105,9 +113,10 @@ class SampleBuffer:
         self._cap *= 2
         for name, arr in self._cols.items():
             self._cols[name] = np.resize(arr, self._cap)
-        truth = np.full((self._cap, 6), np.nan)
-        truth[:self._n] = self._truth[:self._n]
-        self._truth = truth
+        for name in ("_truth", "_xhat", "_ref"):
+            grown = np.full((self._cap, 6), np.nan)
+            grown[:self._n] = getattr(self, name)[:self._n]
+            setattr(self, name, grown)
         self._slipped = np.resize(self._slipped, self._cap)
         self._pinned = np.resize(self._pinned, self._cap)
 
@@ -120,6 +129,8 @@ class SampleBuffer:
         self._slipped[i] = s.slipped
         self._pinned[i] = s.pinned
         self._truth[i] = np.nan if s.truth is None else s.truth
+        self._xhat[i] = np.nan if s.x_hat is None else s.x_hat
+        self._ref[i] = np.nan if s.ref is None else s.ref
         self._mode.append(s.mode)
         self._n = i + 1
 
@@ -127,6 +138,8 @@ class SampleBuffer:
         self._n = 0
         self._mode.clear()
         self._truth[:] = np.nan
+        self._xhat[:] = np.nan
+        self._ref[:] = np.nan
 
     def window(self, t0: float, t1: float) -> dict[str, np.ndarray]:
         """Every channel over [t0, t1], as views a plot can draw directly."""
@@ -137,6 +150,8 @@ class SampleBuffer:
         out["slipped"] = self._slipped[lo:hi]
         out["pinned"] = self._pinned[lo:hi]
         out["truth"] = self._truth[lo:hi]
+        out["x_hat"] = self._xhat[lo:hi]
+        out["ref"] = self._ref[lo:hi]
         return out
 
     def at(self, t: float) -> Sample | None:
@@ -157,4 +172,6 @@ class SampleBuffer:
             slipped=bool(self._slipped[i]),
             pinned=bool(self._pinned[i]),
             truth=None if np.isnan(truth[0]) else truth.copy(),
+            x_hat=None if np.isnan(self._xhat[i, 0]) else self._xhat[i].copy(),
+            ref=None if np.isnan(self._ref[i, 0]) else self._ref[i].copy(),
         )

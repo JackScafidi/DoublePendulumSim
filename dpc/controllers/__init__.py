@@ -1,9 +1,17 @@
-"""Control laws.
+"""Control laws: one class per file, all with the same shape.
 
-One law per module. Each declares its tunable parameters and registers itself,
-which is what lets the dashboard show it without any UI code knowing it exists.
+    base.py  the contract (read this first)
+    pid.py   yours to write
+    lqr.py   yours to write
+    mpc.py   yours to write
 
-This package is destined for the MCU, so it keeps the project's C-transcription
-constraints: fixed-size arrays, explicit indexing, no Python-specific
-constructs. It must never import from dpc.ui.
+Controllers are not picked in the dashboard any more. Experiments are, and an
+experiment decides which controller runs when (see dpc/experiments.py).
+
+This package is destined for the MCU, so keep it free of dpc.ui imports and
+of Python tricks that will not survive being rewritten in C++.
 """
+
+from dpc.controllers.base import Controller
+
+__all__ = ["Controller"]

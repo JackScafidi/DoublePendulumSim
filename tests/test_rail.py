@@ -11,17 +11,21 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from dpc.controllers.constant import ConstantController
-from dpc.controllers.zero import ZeroController
+from dpc.commands import Command, Hold
+from dpc.fidelity import Fidelity
+
 from dpc.dynamics import deriv_accel
 from dpc.model import ModelConfig, build
 from dpc.motor import MotorState, step
 from dpc.params import EFFECTIVE_NAMES, Control, Drive, Params
 from dpc.rail import impact, side
 from dpc.scenarios import by_key
-from dpc.simulate import rk4_step, run
+from dpc.loop import run
+from dpc.simulate import rk4_step
 from dpc.ui.source import SimSource
 
+MOTOR = Fidelity(name="motor", motor_limits=True)
+"""The old run() default: stepper limits on, sensors exact."""
 M = build(ModelConfig())
 P = Params()
 TS = 1e-3
@@ -123,8 +127,8 @@ def test_a_constant_push_parks_the_cart_on_the_stop(a):
     """Drive hard enough for long enough and the cart arrives at the stop,
     stops dead, and stays there for the rest of the run."""
     p = Params()
-    r = run(M, HANGING, ConstantController(a), p, t_end=2.0, ts=TS,
-            substeps=2)
+    r = run(M, HANGING, Hold(a), p, t_end=2.0, ts=TS,
+            substeps=2, fidelity=MOTOR)
     x, xdot = r.s[:, 0], r.s[:, 3]
 
     assert np.max(np.abs(x)) == pytest.approx(p.x_lim, abs=1e-12)
@@ -137,8 +141,8 @@ def test_a_constant_push_parks_the_cart_on_the_stop(a):
 
 
 def test_the_run_records_the_ticks_spent_against_a_stop():
-    r = run(M, HANGING, ConstantController(2.0), P, t_end=2.0, ts=TS,
-            substeps=2)
+    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS,
+            substeps=2, fidelity=MOTOR)
     assert r.pinned.shape == r.slipped.shape
     assert r.pinned.dtype == bool
     assert not r.pinned[0]
@@ -194,8 +198,8 @@ def test_the_generator_delivers_nothing_into_a_wall():
     """Pinned, the firmware is clamping its own motion at the stop, so nothing
     at all leaves the step generator. A residual acceleration here would be
     integrated by the plant and kick the links on every substep."""
-    r = run(M, HANGING, ConstantController(2.0), P, t_end=2.0, ts=TS,
-            substeps=2)
+    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS,
+            substeps=2, fidelity=MOTOR)
     assert r.pinned.any()
     assert np.all(r.a_del[r.pinned] == 0.0)
     assert np.all(np.isfinite(r.tau[r.pinned]))
@@ -222,8 +226,8 @@ def test_the_links_see_a_fixed_pivot_while_the_counter_is_pinned():
     cart, so across a pinned stretch the links must evolve exactly as they
     would about a pivot nailed to the stop. The only impulse they ever feel is
     the one real contact."""
-    r = run(M, HANGING, ConstantController(2.0), P, t_end=2.0, ts=TS,
-            substeps=2)
+    r = run(M, HANGING, Hold(2.0), P, t_end=2.0, ts=TS,
+            substeps=2, fidelity=MOTOR)
 
     i1 = len(r.t) - 1
     i0 = i1 - 100
@@ -256,14 +260,14 @@ def test_the_counter_starts_where_the_cart_starts():
 
     Half a microstep rather than zero because what the controller reads back is
     quantised on the way out, exactly as it is on hardware."""
-    r = run(M, OFFSET, ZeroController(), P, t_end=0.01, ts=TS)
+    r = run(M, OFFSET, Command(), P, t_end=0.01, ts=TS, fidelity=MOTOR)
     assert abs(r.x_count[0] - 0.1) <= 0.5 * P.drive.step_res
     assert abs(r.x_count[0] - r.s[0, 0]) <= 0.5 * P.drive.step_res
 
 
 def test_the_live_source_seeds_its_counter_too():
-    src = SimSource(M, P, substeps=2)
-    src.start(ZeroController(), replace(by_key("hanging"), s0=OFFSET))
+    src = SimSource(M, P, substeps=2, fidelity=MOTOR)
+    src.start(Command, OFFSET, 1.0)
     first = src.poll(TS)[0]
     assert abs(first.x_count - 0.1) <= 0.5 * P.drive.step_res
 
@@ -272,8 +276,8 @@ def test_the_live_source_sees_the_same_wall():
     """The dashboard integrates the plant itself rather than calling run(), so
     it applies the stops itself too. A cart that could leave the rail during
     playback but not in a batch run would be two different plants."""
-    src = SimSource(M, P, substeps=2)
-    src.start(ConstantController(2.0), by_key("hanging"))
+    src = SimSource(M, P, substeps=2, fidelity=MOTOR)
+    src.start(lambda: Hold(2.0), by_key("hanging").s0, 5.0)
     samples = src.poll(2.0)
 
     x = np.array([s.truth[0] for s in samples if s.truth is not None])

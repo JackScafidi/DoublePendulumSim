@@ -6,10 +6,12 @@ Measurement struct is the whole of that second list -- if a quantity is not in
 it, no controller may use it.
 """
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
 
+from dpc.fidelity import IDEAL, Fidelity
 from dpc.motor import MotorState, step_count
 from dpc.params import Params
 
@@ -45,18 +47,38 @@ class Measurement:
     or on the target, without edits."""
 
 
+def quantise_angle(theta: float, cpr: int | None) -> float:
+    """Round an angle to the nearest whole encoder count.
+
+    Absolute angle rather than wrapped: the project measures angles as a
+    continuous quantity (pi is hanging, 2*pi is a full turn later), and the
+    firmware will unwrap its encoder the same way.
+    """
+    if cpr is None:
+        return theta
+    q = 2.0 * math.pi / cpr
+    return round(theta / q) * q
+
+
 def measure(t: float, s: np.ndarray, st: MotorState, dt: float,
-            p: Params) -> Measurement:
+            p: Params, fid: Fidelity = IDEAL,
+            rng: np.random.Generator | None = None) -> Measurement:
     """Build a measurement from the true state and the motor's own counter.
 
-    Today the angles are copied from truth exactly: no quantisation, no noise.
-    Those belong here, in this one function, and adding them will degrade every
-    controller's inputs at once without any controller changing.
+    Noise then quantisation, in that order, because that is the order the
+    hardware applies them: the magnet wobbles, then the encoder rounds. Under
+    the ideal fidelity both are off and the angles are copied from truth.
     """
+    th1, th2 = float(s[1]), float(s[2])
+    if fid.angle_noise_std > 0.0:
+        if rng is None:
+            raise ValueError("angle noise needs a random generator")
+        th1 += float(rng.normal(0.0, fid.angle_noise_std))
+        th2 += float(rng.normal(0.0, fid.angle_noise_std))
     return Measurement(
         t=t,
-        th1=float(s[1]),
-        th2=float(s[2]),
+        th1=quantise_angle(th1, fid.encoder_cpr),
+        th2=quantise_angle(th2, fid.encoder_cpr),
         x_count=step_count(st, p) * p.drive.step_res,
         dt=dt,
     )

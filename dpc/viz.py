@@ -10,7 +10,8 @@ import numpy as np
 
 from dpc.model import NumericModel
 from dpc.params import Params
-from dpc.simulate import Run, Trajectory
+from dpc.loop import Log
+from dpc.simulate import Trajectory
 
 
 def plot_trajectory(tr: Trajectory, model: NumericModel, p: Params,
@@ -56,7 +57,7 @@ def plot_trajectory(tr: Trajectory, model: NumericModel, p: Params,
     return fig
 
 
-def plot_run(r: Run, p: Params, title: str | None = None):
+def plot_run(r: Log, p: Params, title: str | None = None):
     """The four panels a closed-loop trace is read from.
 
     Commanded against delivered acceleration gets a panel of its own because

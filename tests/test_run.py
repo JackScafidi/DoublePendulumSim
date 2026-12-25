@@ -1,20 +1,24 @@
 import numpy as np
 import pytest
 
-from dpc.controllers.constant import ConstantController
-from dpc.controllers.zero import ZeroController
+from dpc.commands import Command, Hold
+from dpc.fidelity import Fidelity
+
 from dpc.dynamics import accel, deriv, deriv_accel
 from dpc.model import ModelConfig, build
 from dpc.params import Control, Drive, Friction, Params
-from dpc.simulate import rk4_step, run, simulate
+from dpc.loop import run
+from dpc.simulate import rk4_step, simulate
 
+MOTOR = Fidelity(name="motor", motor_limits=True)
+"""The old run() default: stepper limits on, sensors exact."""
 M = build(ModelConfig())
 TS = 1e-3
 HANGING = np.array([0.0, np.pi, np.pi, 0.0, 0.0, 0.0])
 
 
 def test_every_channel_has_one_sample_per_tick():
-    r = run(M, HANGING, ZeroController(), Params(), t_end=0.05, ts=TS)
+    r = run(M, HANGING, Command(), Params(), t_end=0.05, ts=TS, fidelity=MOTOR)
     n = len(r.t)
     assert n == 51
     for arr in (r.s, r.meas, r.a_cmd, r.a_del, r.F_req, r.tau, r.x_count,
@@ -26,7 +30,7 @@ def test_every_channel_has_one_sample_per_tick():
 
 
 def test_hanging_at_rest_under_zero_command_stays_there():
-    r = run(M, HANGING, ZeroController(), Params(), t_end=1.0, ts=TS)
+    r = run(M, HANGING, Command(), Params(), t_end=1.0, ts=TS, fidelity=MOTOR)
     assert r.s[-1] == pytest.approx(HANGING, abs=1e-9)
     assert np.allclose(r.a_del, 0.0)
     assert not r.slipped.any()
@@ -34,14 +38,14 @@ def test_hanging_at_rest_under_zero_command_stays_there():
 
 def test_the_counter_tracks_the_truth_while_slip_is_off():
     p = Params(drive=Drive(slip_enable=False))
-    r = run(M, HANGING, ConstantController(1.0), p, t_end=0.5, ts=TS)
+    r = run(M, HANGING, Hold(1.0), p, t_end=0.5, ts=TS, fidelity=MOTOR)
     assert r.x_count[-1] == pytest.approx(r.s[-1, 0], abs=2 * p.drive.step_res)
 
 
 def test_a_constant_command_walks_the_motor_through_its_limits():
     """Jerk first, then saturation, then the velocity ceiling, in that order."""
     p = Params(drive=Drive(a_max=2.0, v_max=0.2, jerk_max=50.0, tau_lag=0.0))
-    r = run(M, HANGING, ConstantController(99.0), p, t_end=1.0, ts=TS)
+    r = run(M, HANGING, Hold(99.0), p, t_end=1.0, ts=TS, fidelity=MOTOR)
 
     # Ramping up: every tick's change is bounded by the jerk limit.
     at_sat = int(np.argmax(r.a_del >= 2.0 - 1e-12))
@@ -63,7 +67,7 @@ def test_the_velocity_ceiling_bypasses_the_jerk_limit():
     any further is free.
     """
     p = Params(drive=Drive(a_max=2.0, v_max=0.2, jerk_max=50.0, tau_lag=0.0))
-    r = run(M, HANGING, ConstantController(99.0), p, t_end=1.0, ts=TS)
+    r = run(M, HANGING, Hold(99.0), p, t_end=1.0, ts=TS, fidelity=MOTOR)
 
     drops = np.diff(r.a_del)
     assert np.min(drops) == pytest.approx(-2.0, rel=1e-6)
@@ -72,7 +76,7 @@ def test_the_velocity_ceiling_bypasses_the_jerk_limit():
 
 def test_torque_is_reported_against_the_budget():
     p = Params()
-    r = run(M, HANGING, ConstantController(1.0), p, t_end=0.2, ts=TS)
+    r = run(M, HANGING, Hold(1.0), p, t_end=0.2, ts=TS, fidelity=MOTOR)
     assert np.all(np.isfinite(r.tau))
     assert r.tau == pytest.approx(r.F_req * p.drive.r_pulley)
 
@@ -130,16 +134,16 @@ def test_control_rate_is_independent_of_plant_accuracy():
     """Halving the plant step must not move the answer; the controller ran at
     the same rate in both."""
     p = Params()
-    coarse = run(M, HANGING, ConstantController(0.5), p,
-                 t_end=0.3, ts=TS, substeps=5)
-    fine = run(M, HANGING, ConstantController(0.5), p,
-               t_end=0.3, ts=TS, substeps=40)
+    coarse = run(M, HANGING, Hold(0.5), p,
+                 t_end=0.3, ts=TS, substeps=5, fidelity=MOTOR)
+    fine = run(M, HANGING, Hold(0.5), p,
+               t_end=0.3, ts=TS, substeps=40, fidelity=MOTOR)
     assert coarse.s[-1] == pytest.approx(fine.s[-1], abs=1e-6)
 
 
 def test_defaults_come_from_params():
     p = Params(ctrl=Control(ts=2e-3, substeps=4))
-    r = run(M, HANGING, ZeroController(), p, t_end=0.02)
+    r = run(M, HANGING, Command(), p, t_end=0.02, fidelity=MOTOR)
     assert len(r.t) == 11
     assert r.t[1] == pytest.approx(2e-3)
 
@@ -150,7 +154,7 @@ def test_slip_drives_the_counter_away_from_the_truth():
     to the controller: nothing it can measure disagrees."""
     p = Params(drive=Drive(a_max=50.0, jerk_max=1e6, tau_lag=0.0,
                            tau_hold=1e-3, tau_derate=1.0, slip_enable=True))
-    r = run(M, HANGING, ConstantController(40.0), p, t_end=0.2, ts=TS)
+    r = run(M, HANGING, Hold(40.0), p, t_end=0.2, ts=TS, fidelity=MOTOR)
 
     assert r.slipped.any()
     assert abs(r.x_count[-1] - r.s[-1, 0]) > 1e-3

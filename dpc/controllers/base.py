@@ -1,85 +1,63 @@
-"""A blank control law, ready to be filled in.
+"""The one interface every controller implements.
 
-Not a control law, and deliberately not registered: it carries no @register
-decorator, so discover() imports it, finds nothing, and the dashboard never
-offers it. Copy this module to start a new law -- the copy registers itself and
-appears in the dashboard with no UI changes.
+This is the discrete-time form used across industry: Simulink's discrete
+blocks, ros2_control controllers, PX4's rate loops and most MCU firmware all
+look like this.
 
-What a controller is allowed to see is fixed by Measurement, and what it is
-allowed to say is fixed by ControlOutput. Both are imported below so the
-signatures are already correct; everything between them is the law.
+    class Controller:
+        reset()                    # back to a blank internal state
+        update(t, x, ref) -> u     # one control tick, called every dt seconds
 
-Like the rest of this package it is destined for the MCU, so it keeps the
-project's C-transcription constraints: fixed-size arrays, explicit indexing, no
-Python-specific constructs, and no import from dpc.ui.
+Where it sits in the loop, once per tick:
+
+    sensors ──> estimator ──> x ──> Controller.update(t, x, ref) ──> u
+                                                                     │
+    plant <── motor/actuator limits (saturation, rate, lag) <────────┘
+
+    t    s. Time since the experiment started.
+    x    (6,) state estimate [x, th1, th2, xdot, w1, w2].
+         x in m along the rail, + to the right.
+         th1, th2 in rad, ABSOLUTE angles measured from straight up, positive
+         tipping toward +x. 0 is inverted, pi is hanging. th2 is link 2's own
+         angle from vertical, not its angle relative to link 1.
+         Rates in m/s and rad/s.
+         In the ideal sim this is the true state. In the hardware-mimic sim it
+         comes from the estimator and is noisy, quantised and a little late.
+    ref  (6,) the state you want, in the same layout. Upright at centre is
+         zeros(6).
+    u    float. Commanded cart ACCELERATION in m/s^2, not force. The cart is
+         driven by a stepper through a belt, and a step/dir stepper can only be
+         told how fast to change its step rate. See dpc/dynamics.py
+         (deriv_accel) for how the plant takes it.
+
+Two things are deliberately not the controller's job:
+    * estimation   happens before it (dpc/estimation.py)
+    * saturation   happens after it (dpc/motor.py under the hardware toggle)
+You may still clamp inside your own law, for anti-windup for instance. That is
+a design decision worth making on purpose.
+
+The sample period is fixed and given to the constructor, so a law can
+precompute anything that depends on it (a discretised gain, a filter alpha).
 """
 
-from dpc.control import ControlOutput
-from dpc.controllers.registry import ParamSpec, register  # noqa: F401
-from dpc.params import Params
-from dpc.sensors import Measurement
+from abc import ABC, abstractmethod
+
+import numpy as np
 
 
-class BaseController:
-    """Commands nothing, and says so.
+class Controller(ABC):
+    """Subclass this. Two methods, both required."""
 
-    To make this a real law: rename the class, add @register("Some label")
-    above it, declare PARAMS, take those parameters in __init__, and compute
-    a_cmd in update().
-    """
+    def __init__(self, dt: float):
+        self.dt = dt
+        """s. The control period update() will be called at."""
 
-    PARAMS: tuple[ParamSpec, ...] = ()
-    """One entry per tunable number. Each becomes a dashboard widget and is
-    passed to __init__ as the keyword named in the spec, e.g.
+    @abstractmethod
+    def reset(self) -> None:
+        """Zero every internal state: integrators, previous errors, warm
+        starts. Called when the controller becomes active in an experiment,
+        and again on every restart."""
 
-        PARAMS = (
-            ParamSpec("k", "gain", "1/s", 1.0, 0.0, 50.0, step=0.1),
-        )
-    """
-
-    __slots__ = ("p",)
-
-    p: Params
-    """Set by reset(). Unset before the first reset, so read it in update()
-    only -- which is the only place it is needed."""
-
-    def __init__(self) -> None:
-        """Takes one keyword per PARAMS entry, all floats. Store them and any
-        state the law carries between ticks -- integral terms, previous angles,
-        mode flags -- naming each in __slots__ above."""
-        pass
-
-    def reset(self, p: Params) -> None:
-        """Return to a blank internal state, and take the parameter set.
-
-        Called once before the run starts. It is not given the initial state:
-        the controller is never handed truth, it learns where the system is
-        from its first update, exactly as it does on power-up. So zero every
-        accumulator here and treat the first update() as the first thing this
-        controller has ever seen.
-
-        `p` carries the plant and drive constants -- p.effective() for masses
-        and lengths, p.drive.a_max for the acceleration ceiling, p.x_lim for
-        how far the cart may travel either side of centre.
-        """
-        self.p = p
-
-    def update(self, m: Measurement) -> ControlOutput:
-        """One control tick. Everything the hardware knows is on `m`:
-
-            m.t        s since start
-            m.th1      rad, cart joint encoder
-            m.th2      rad, elbow encoder
-            m.x_count  m, cart position implied by the steps commanded
-            m.dt       s, the control period this reading belongs to
-
-        There are no rates. A law that needs th1dot differences the angles
-        itself against a value it kept from the previous tick, and filters that
-        difference itself -- the same arithmetic it will do on the bench.
-
-        Return an acceleration setpoint, because that is what a step/dir
-        stepper can be told. `mode` labels which branch of the law produced it
-        so a trace can be read after the fact; `info` is diagnostics only and
-        does not survive transcription to C++.
-        """
-        return ControlOutput(a_cmd=0.0, mode="base", info={})
+    @abstractmethod
+    def update(self, t: float, x: np.ndarray, ref: np.ndarray) -> float:
+        """One control tick. Return the commanded cart acceleration in m/s^2."""

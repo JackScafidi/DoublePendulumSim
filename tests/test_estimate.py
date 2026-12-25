@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from dpc.estimate import RateEstimator
+from dpc.estimation import RateEstimator
 
 DT = 1e-3
 
