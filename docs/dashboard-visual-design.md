@@ -45,3 +45,12 @@ the right), the transport bar (play, scrub, status, speed), and four plots.
 Right column: the experiment's start state and note, its live **Score** (whole
 run, then one block per segment), the live readout (active command's mode
 first), editable drive limits and read-only plant constants.
+
+## Taste pass (Dec 2026)
+
+- Accent is dark ink (`#1d2433`), not indigo: Run, the active segment, focus
+  and the scrub thumb. Chrome never shares a hue with a trace.
+- Card and section headings are sentence case, 13 px, semibold, full-strength
+  ink. No uppercase eyebrow labels.
+- Labels and values 13 px, units and notes 12 px, ticks 11 px.
+- Public Sans is the first-choice family when it is installed.

@@ -54,7 +54,7 @@ class ExperimentPanel(QWidget):
         h.addWidget(title)
         h.addStretch(1)
 
-        lab = QLabel("EXPERIMENT")
+        lab = QLabel("Experiment")
         lab.setObjectName("sectionTitle")
         h.addWidget(lab)
         self.experiment = Combo()

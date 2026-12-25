@@ -91,7 +91,7 @@ class SectionHead(QWidget):
         self._refresh()
 
     def _refresh(self) -> None:
-        text = self.title.upper()
+        text = self.title
         if self.detail:
             text += (
                 f'<span style="color:{T.TEXT_2}; font-weight:500">'

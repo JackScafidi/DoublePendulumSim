@@ -68,7 +68,7 @@ class Card(QFrame):
         v.setContentsMargins(inset, inset - 2, inset, inset - 2)
         v.setSpacing(6)
 
-        self.head_left = QLabel((title or "").upper())
+        self.head_left = QLabel(title or "")
         self.head_left.setObjectName("panelTitle")
         self.head_right = HeadSlot(unit)
         self.head_right.setObjectName("headUnit")

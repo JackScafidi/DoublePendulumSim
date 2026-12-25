@@ -22,9 +22,10 @@ TEXT = "#16181d"
 TEXT_2 = "#454a56"
 TEXT_3 = "#6b7080"
 
-ACCENT = "#4f46e5"
-ACCENT_HOVER = "#4338ca"
-"""Indigo: Run, the active chip, focus, the scrub thumb. Never a trace."""
+ACCENT = "#1d2433"
+ACCENT_HOVER = "#0e131c"
+"""Ink: Run, the active chip, focus, the scrub thumb. A dark neutral rather
+than a brand hue, so no chrome can be mistaken for one of the signal colours."""
 
 MODIFIED = "#9a6700"
 """Amber: a value moved off its default, and the "falling behind" status."""
@@ -50,6 +51,7 @@ RAIL = "#3b414c"
 # resolved against what is installed, once.
 
 SANS_PREF = (
+    "Public Sans",
     "Inter",
     "IBM Plex Sans",
     "Segoe UI Variable Text",
@@ -90,10 +92,10 @@ def fonts() -> tuple[str, str]:
     return _resolved
 
 
-SIZE_TITLE = 15
-SIZE_LABEL = 12
-SIZE_VALUE = 12
-SIZE_TICK = 10
+SIZE_TITLE = 17
+SIZE_LABEL = 13
+SIZE_VALUE = 13
+SIZE_TICK = 11
 
 # Spacing and shape
 PAD_WINDOW = 12
@@ -162,10 +164,9 @@ def stylesheet() -> str:
     }}
     QLabel#title {{ font-size: {SIZE_TITLE}px; font-weight: 600; }}
     QLabel#panelTitle, QLabel#sectionTitle {{
-        color: {TEXT_3};
-        font-size: {SIZE_TICK + 1}px;
+        color: {TEXT};
+        font-size: {SIZE_LABEL}px;
         font-weight: 600;
-        letter-spacing: 0.6px;
     }}
     QLabel#label {{ color: {TEXT_2}; }}
     QLabel#value {{
@@ -175,11 +176,11 @@ def stylesheet() -> str:
         padding: 2px {8 + ARROW_W}px 2px 8px;
     }}
     QLabel#unit, QLabel#baseline, QLabel#headUnit {{
-        color: {TEXT_3};
+        color: {TEXT_2};
         font-family: "{mono}";
-        font-size: {SIZE_TICK}px;
+        font-size: {SIZE_LABEL - 1}px;
     }}
-    QLabel#note {{ color: {TEXT_3}; font-size: {SIZE_TICK + 1}px; }}
+    QLabel#note {{ color: {TEXT_2}; font-size: {SIZE_LABEL - 1}px; }}
 
     QPushButton {{
         background: {SURFACE};
@@ -189,7 +190,7 @@ def stylesheet() -> str:
         color: {TEXT_2};
     }}
     QPushButton:hover {{ background: {SURFACE_ALT}; }}
-    QPushButton:checked {{ border-color: {ACCENT}; color: {ACCENT}; }}
+    QPushButton:checked {{ border-color: {ACCENT}; color: {TEXT}; }}
     QPushButton:disabled {{ color: {BORDER_STRONG}; border-color: {BORDER}; }}
     QPushButton#primary {{
         background: {ACCENT}; border-color: {ACCENT}; color: #ffffff;

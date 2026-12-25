@@ -31,9 +31,11 @@ and con. Revisit any of them.
    Pro: smooth 50 Hz live plots and a real 3D view. Con: heavier install than
    matplotlib.
 
-7. **Flat dashboard style; the taste skill was not available to this session.**
-   Pro: removes neumorphic as asked, clean hairline style. Con: styled by hand,
-   not by the taste skill; a pass with it is worth doing.
+7. **Flat dashboard style, then a pass with the taste skill.**
+   Pro: no neumorphic, no preset purple: dark ink is the only accent, headings
+   are sentence case at reading size, labels, values and units sit at 12-13 px,
+   Public Sans first when installed. Con: Public Sans isn't bundled, so most
+   machines fall back to Inter or the system sans.
 
 8. **Hardware preset values are placeholders** (4096 cpr, 2e-4 rad noise, 1 tick delay).
    Pro: realistic enough to break a naive controller. Con: must be updated once
