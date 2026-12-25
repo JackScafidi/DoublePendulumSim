@@ -246,3 +246,11 @@ re-recorded: only the Hardware cases moved, Ideal is unchanged.
 - **Kept the open-loop demo as is, no drift compensation.**
   Pro: it shows honestly what an unregulated acceleration command does on a
   real drive. Con: the Hardware run ends about 4 cm left of where Ideal does.
+
+## Latest CAD: stress pass and MGN12 rail (Dec 2026)
+
+31. **Cart 0.261 → 0.353 kg and end stops ±484 → ±470 mm (rail_len 0.940)** from the stress-analysis CAD (stronger belt clamp, gusset, thicker end brackets) and the switch to a 1000 mm MGN12 rail with an MGN12H carriage. The cart's COM and inertia don't enter the planar model, so only `m_cart` and `rail_len` change. `x_soft` stays 0.44. Golden runs re-recorded.
+    Pro: the sim tracks the parts you'll build. Con: the cart is still counted solid, so it reads high until weighed.
+
+32. **Rail friction stays at zero (`Friction.c_cart`), with the MGN12's "well under 1 N" noted on the field.** Friction is part of the plant, which is the same in Ideal and Hardware mode, and the fitter owns it.
+    Pro: keeps "fidelity changes sensing and actuation, never the physics" and doesn't guess a number. Con: Hardware mode still has no rail friction until you measure it with a pull test and set it.

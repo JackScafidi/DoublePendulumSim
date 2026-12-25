@@ -37,10 +37,10 @@ HANGING = np.array([0.0, np.pi, np.pi, 0.0, 0.0, 0.0])
 
 
 def test_the_end_stops_are_the_bumpers():
-    """Proposed build: TPU bumpers stop the cart at +/-484 mm, outside the
+    """Proposed build: TPU bumpers stop the cart at +/-470 mm, outside the
     +/-440 mm firmware limit."""
     p = Params()
-    assert p.x_lim == pytest.approx(0.484)
+    assert p.x_lim == pytest.approx(0.470)
     assert p.nominal.x_soft < p.x_lim
 
 

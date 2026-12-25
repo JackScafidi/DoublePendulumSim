@@ -43,10 +43,11 @@ EFFECTIVE_NAMES: tuple[str, ...] = (
 class Nominal:
     """Best real-world estimates, in SI units."""
 
-    m_cart: float = 0.261
-    """kg. Printed cart with its four printed V wheels, the two 608 shoulder
-    bearings, the shoulder encoder and the slip ring (CAD, printed parts
-    counted solid, so it reads high). Real, weighable mass."""
+    m_cart: float = 0.353
+    """kg. Printed cart on an MGN12H carriage, with the two 608 shoulder
+    bearings, the shoulder encoder and the slip ring (CAD after the stress
+    pass and the switch to an MGN12 rail; printed parts counted solid, so it
+    reads high). Real, weighable mass."""
 
     m_rotor: float = 0.229
     """kg. EQUIVALENT mass J/r^2 of the motor rotor seen through a 20T GT2
@@ -92,7 +93,7 @@ class Nominal:
     g: float = 9.81
     """m/s^2. Known, so it carries no correction factor."""
 
-    rail_len: float = 0.968
+    rail_len: float = 0.940
     """m. Total cart travel between the end stops, measured, so no
     correction factor. A metre rather than the half-metre first specced:
     balancing never needs more than a few centimetres, but swing-up pumps
@@ -112,7 +113,7 @@ class Nominal:
 
     x_soft: float = 0.44
     """m. Firmware travel limit either side of centre. The TPU bumpers (the
-    end stops above) sit at +/-0.484 m and the limit switches trip at about
+    end stops above) sit at +/-0.470 m and the limit switches trip at about
     +/-0.45 m, so a controller should keep the cart inside this. Nothing in
     the sim enforces it: it is for your controllers and experiments to read.
     Like rail_len, it must never enter EFFECTIVE_NAMES or effective()."""
@@ -154,7 +155,8 @@ class Friction:
     """N m s. Viscous at the elbow."""
 
     c_cart: float = 0.0
-    """N. Coulomb along the rail."""
+    """N. Coulomb along the rail. The MGN12 carriage should be well under 1 N
+    (V-wheels were 1 to 3 N); left at zero until a pull test measures it."""
 
     c1: float = 0.0
     """N m. Coulomb at the cart joint."""
@@ -334,8 +336,9 @@ class Params:
 
 HARDWARE_PROPOSAL = Params()
 """The proposed build (Dec 2026): 48 mm NEMA-17 + TMC2209 on a 20T GT2 belt,
-1250 mm 2040 V-slot, 0.30 m + 0.30 m printed PETG links, masses from the CAD.
-The default. CAD masses are nominals until the real parts are weighed."""
+2040 base with a 1000 mm MGN12 rail, 0.30 m + 0.30 m printed PETG links,
+masses from the CAD. The default. CAD masses are nominals until the real parts
+are weighed."""
 
 LEGACY = Params(
     nominal=Nominal(
