@@ -46,6 +46,34 @@ def test_jerk_limit_is_symmetric():
     assert out.a_del == pytest.approx(-100.0 * TS)
 
 
+def test_jerk_limit_ramps_at_jerk_max_with_the_lag_on():
+    """The jerk limit belongs to the generator's own rate, ahead of the
+    bandwidth lag. Clamped against the lagged output instead, the two compound
+    and the ramp crawls at a fraction of jerk_max (57 of 200 m/s^3 with the
+    default 3 ms lag)."""
+    jerk, tau = 200.0, 3e-3
+    p = _p(jerk_max=jerk, tau_lag=tau)
+    st, a = MotorState(), []
+    for _ in range(40):
+        out = step(M, 50.0, REST, st, TS, p)
+        a.append(out.a_del)
+        st = out.state
+    # Past a few time constants a lagged ramp climbs at the ramp's own slope.
+    assert (a[-1] - a[-2]) / TS == pytest.approx(jerk, rel=1e-4)
+
+
+def test_a_symmetric_pulse_drifts_only_by_the_jerk_ramps():
+    """-A then +A for equal times: a pure lag delays every edge equally and
+    nets to zero, so only the jerk ramps leave a velocity behind. A ramp of
+    size D is late by D / (2J), and the edges -A, +2A, -A sum to A^2 / J."""
+    jerk, tau, amp, n = 200.0, 3e-3, 2.0, 300
+    p = _p(jerk_max=jerk, tau_lag=tau)
+    st = MotorState()
+    for a_cmd in [-amp] * n + [amp] * n + [0.0] * 200:
+        st = step(M, a_cmd, REST, st, TS, p).state
+    assert st.v_count == pytest.approx(-amp * amp / jerk, abs=1e-3)
+
+
 def test_acceleration_saturates():
     p = _p(a_max=3.0)
     assert step(M, 99.0, REST, MotorState(), TS, p).a_del == pytest.approx(3.0)
