@@ -34,7 +34,7 @@ TRAIL_LEN = 90
 GROUND_GAP = 0.05
 """m between the lowest reach of the hanging pendulum and the ground grid."""
 
-PART_COLOUR = {"rail": T.RAIL, "cart": T.CART_FILL, "link1": T.TH1, "link2": T.TH2}
+PART_COLOUR = {"rail": T.TEXT_3, "cart": T.CART_EDGE, "link1": T.TH1, "link2": T.TH2}
 """Flat fills. The links wear their signal colours so the view keys to the
 theta plots; cart and rail stay neutral."""
 
@@ -158,8 +158,8 @@ class View3DPanel(QWidget):
                 SHADER, [shaded.shaders[0], shaders.FragmentShader(_LIGHT_FRAG)]
             )
         self._view = gl.GLViewWidget()
-        self._view.setBackgroundColor(QColor(T.SURFACE_ALT))
-        self._items["grid"] = gl.GLGridItem(color=QColor(T.GRID))
+        self._view.setBackgroundColor(QColor(T.PANEL))
+        self._items["grid"] = gl.GLGridItem(color=QColor(T.BORDER_STRONG))
         self._items["trail"] = gl.GLLinePlotItem(
             pos=np.zeros((2, 3)),
             width=2.0,

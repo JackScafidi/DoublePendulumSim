@@ -2,7 +2,8 @@
 
 Plain buttons are QPushButton (objectName "primary" for the one accent fill).
 What is here paints a glyph, a groove or a chip that Qt has no stylesheet hook
-for, in the same flat language: one surface, hairline edges, accent for state.
+for, in the same flat language: dark panels, hairline edges, light ink for
+state.
 """
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
@@ -86,8 +87,8 @@ class IconButton(QPushButton):
 
 
 class Slider(QSlider):
-    """The scrub bar: a thin hairline groove, accent progress and thumb, and a
-    click anywhere jumps there."""
+    """The scrub bar: a thin groove, muted ink progress, a light ink thumb,
+    and a click anywhere jumps there."""
 
     def __init__(self, parent=None):
         super().__init__(Qt.Orientation.Horizontal, parent)
@@ -105,11 +106,12 @@ class Slider(QSlider):
         top = (self.height() - gh) / 2.0
         r = gh / 2.0
         q.setPen(Qt.PenStyle.NoPen)
-        q.setBrush(QColor(T.BORDER))
+        q.setBrush(QColor(T.BORDER_STRONG))
         q.drawRoundedRect(QRectF(pad, top, gw, gh), r, r)
-        q.setBrush(QColor(T.ACCENT))
+        q.setBrush(QColor(T.TEXT_2))
         x = pad + gw * self._frac()
         q.drawRoundedRect(QRectF(pad, top, x - pad, gh), r, r)
+        q.setBrush(QColor(T.ACCENT))
         d = T.THUMB_D
         q.drawEllipse(QRectF(x - d / 2, self.height() / 2 - d / 2, d, d))
         q.end()
@@ -160,8 +162,8 @@ class Combo(QComboBox):
 
 
 class Check(QAbstractButton):
-    """A square toggle. Checked is accent fill plus a white tick, so the state
-    is never colour alone."""
+    """A square toggle. Checked is light ink fill plus a dark tick, so the
+    state is never colour alone."""
 
     def __init__(self, side: int = 16, parent=None):
         super().__init__(parent)
@@ -181,12 +183,12 @@ class Check(QAbstractButton):
         body = QRectF(0.5, 0.5, self.side - 1.0, self.side - 1.0)
         on = self.isChecked()
         q.setPen(QPen(QColor(T.ACCENT if on else T.BORDER_STRONG), 1))
-        q.setBrush(QColor(T.ACCENT if on else T.SURFACE))
+        q.setBrush(QColor(T.ACCENT if on else T.PANEL_2))
         q.drawRoundedRect(body, T.RADIUS_CTRL, T.RADIUS_CTRL)
         if on:
             q.setPen(
                 QPen(
-                    QColor("#ffffff"),
+                    QColor(T.ON_ACCENT),
                     2.0,
                     Qt.PenStyle.SolidLine,
                     Qt.PenCapStyle.RoundCap,
@@ -205,8 +207,8 @@ class Check(QAbstractButton):
 
 
 class SegmentedControl(QWidget):
-    """N equal chips in one hairline track, the active one filled with the
-    accent. One choice, so one control."""
+    """N equal chips in one hairline track, the active one filled with light
+    ink and dark text. One choice, so one control."""
 
     selected = Signal(int)
 
@@ -253,7 +255,7 @@ class SegmentedControl(QWidget):
         q.setRenderHint(QPainter.RenderHint.Antialiasing)
         track = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
         q.setPen(QPen(QColor(T.BORDER_STRONG), 1))
-        q.setBrush(QColor(T.SURFACE_ALT))
+        q.setBrush(QColor(T.PANEL_2))
         q.drawRoundedRect(track, T.RADIUS_CTRL, T.RADIUS_CTRL)
 
         chip_w = (self.width() - 2 * self.pad) / len(self.labels)
@@ -267,7 +269,7 @@ class SegmentedControl(QWidget):
                 q.drawRoundedRect(
                     chip.adjusted(1, 1, -1, -1), T.RADIUS_CTRL - 1, T.RADIUS_CTRL - 1
                 )
-                q.setPen(QColor("#ffffff"))
+                q.setPen(QColor(T.ON_ACCENT))
             else:
                 q.setPen(QColor(T.TEXT_2))
             q.drawText(chip, Qt.AlignmentFlag.AlignCenter, text)
@@ -328,9 +330,9 @@ class StatusPill(QLabel):
             q.setPen(Qt.PenStyle.NoPen)
             q.setBrush(QColor(T.MODIFIED))
         else:
-            q.setPen(QPen(QColor(T.BORDER), 1))
-            q.setBrush(QColor(T.SURFACE_ALT))
+            q.setPen(QPen(QColor(T.BORDER_STRONG), 1))
+            q.setBrush(QColor(T.PANEL_2))
         q.drawRoundedRect(body, r, r)
-        q.setPen(QColor("#ffffff") if self.alert else QColor(T.TEXT_2))
+        q.setPen(QColor(T.ON_ACCENT if self.alert else T.TEXT_2))
         q.drawText(body, Qt.AlignmentFlag.AlignCenter, self.text())
         q.end()
