@@ -94,6 +94,7 @@ class View3DPanel(QWidget):
         self._items: dict = {}
         self._auto = True
         self._geom = RigGeometry.from_params(Params())
+        self._half_x = 0.0
         self._view = None
         self.gl_ok = False
         if _gl_available():
@@ -185,7 +186,15 @@ class View3DPanel(QWidget):
         for name in PART_COLOUR:
             if name in self._items:
                 self._view.removeItem(self._items.pop(name))
-        for name, (v, f) in part_meshes(geom).items():
+        meshes = part_meshes(geom)
+        # Half-width of everything fixed to the ground (rail, and the base when
+        # CAD is loaded): a real rail is longer than its travel.
+        self._half_x = max(
+            float(np.abs(meshes[k][0][:, 0]).max())
+            for k in ("rail", "base")
+            if k in meshes
+        )
+        for name, (v, f) in meshes.items():
             item = gl.GLMeshItem(
                 meshdata=gl.MeshData(vertexes=v, faces=f),
                 color=_rgba(PART_COLOUR[name]),
@@ -216,11 +225,13 @@ class View3DPanel(QWidget):
         so a wide, short card is limited by its height."""
         g = self._geom
         reach = g.l1 + g.l2
-        half_w = 0.5 * (g.rail_len + g.cart_size[0]) + 0.1
+        half_w = max(self._half_x, 0.5 * (g.rail_len + g.cart_size[0])) + 0.05
         half_h = reach + 0.08
         w, h = max(self._view.width(), 1), max(self._view.height(), 1)
         t = math.tan(math.radians(self._view.opts["fov"]) / 2)
-        self._view.setCameraPosition(distance=max(half_w, half_h * w / h) / t * 1.1)
+        # 1.35, not 1.0: the near end of the rail is closer to the camera and
+        # perspective makes it wider than half_w on screen.
+        self._view.setCameraPosition(distance=max(half_w, half_h * w / h) / t * 1.35)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

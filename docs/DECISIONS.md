@@ -190,3 +190,12 @@ measurement, estimate and command is unchanged (`tests/test_regression.py`).
     `swing_ideal` run to 6e-13, so the plant code is unchanged. Pro: the
     regression guard now protects the build you'll use. Con: the old golden
     trajectories are only in git history.
+
+30. **Dashboard revamp: dark, docked layout after Foxglove and Rerun.**
+    Top bar (experiment, Ideal/Hardware, Run/Stop/Restart), rig view and a
+    single plot column on one shared time axis, an inspector with Score, Live,
+    Gains and Parameters tabs, and one timeline bar across the bottom. Pro:
+    one place for each kind of thing, no duplicated readouts, plots line up in
+    time. Con: the inspector shows one tab at a time, so score and live values
+    are no longer visible together.
+

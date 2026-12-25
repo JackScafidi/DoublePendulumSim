@@ -29,7 +29,6 @@ STEPS = 1000
 """Slider resolution."""
 
 
-
 def to_frac(p: Tunable, v: float) -> float:
     if p.hi <= p.lo:
         return 0.0
