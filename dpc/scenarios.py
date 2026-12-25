@@ -1,9 +1,8 @@
 """Starting conditions worth running from.
 
-A scenario says where the mechanism begins and how long to watch. It says
-nothing about how the mechanism is driven -- that is the controller's job. The
-two are orthogonal on purpose: any controller runs from any scenario, and it is
-the cross product that shows a control law's weaknesses.
+A scenario says where the mechanism begins and nothing else. Experiments name
+one as their start (`@experiment(..., start="nudged")`); how long to run and how
+to drive the cart are the experiment's job.
 
 Angles follow the project convention: measured from straight up, positive toward
 +x. So pi is hanging and 0 is inverted.
@@ -18,16 +17,13 @@ import numpy as np
 @dataclass(frozen=True)
 class Scenario:
     key: str
-    """Stable identifier, used in saved configurations."""
+    """Stable identifier, passed as `start=` to @experiment."""
 
     label: str
-    """What the selector shows."""
+    """Human-readable name."""
 
     s0: np.ndarray
     """(6,) initial state [x, th1, th2, xdot, w1, w2]."""
-
-    t_end: float
-    """s. How long to watch -- distinct from how long a controller pushes."""
 
     note: str
     """Why this case is interesting."""
@@ -44,7 +40,6 @@ SCENARIOS: tuple[Scenario, ...] = (
         "hanging",
         "Hanging at rest",
         _state(th1=PI, th2=PI),
-        5.0,
         "The stable equilibrium. Nothing happens unless the cart moves, so it "
         "is the cleanest way to see what a command alone does.",
     ),
@@ -52,7 +47,6 @@ SCENARIOS: tuple[Scenario, ...] = (
         "upright",
         "Balanced upright",
         _state(),
-        5.0,
         "The unstable equilibrium. Exactly balanced, so a controller that does "
         "nothing looks perfect -- which makes this a trap as well as a test.",
     ),
@@ -60,7 +54,6 @@ SCENARIOS: tuple[Scenario, ...] = (
         "nudged",
         "Upright, 5 degrees off",
         _state(th1=math.radians(5.0), th2=math.radians(5.0)),
-        5.0,
         "The real balancing problem. Small enough for a linear controller, "
         "large enough that doing nothing falls over.",
     ),
@@ -68,7 +61,6 @@ SCENARIOS: tuple[Scenario, ...] = (
         "folded",
         "Upright link 1, hanging link 2",
         _state(th2=PI),
-        5.0,
         "The links disagree. Exercises the elbow coupling that a single "
         "pendulum model would miss entirely.",
     ),
@@ -76,7 +68,6 @@ SCENARIOS: tuple[Scenario, ...] = (
         "flat",
         "Both links horizontal",
         _state(th1=PI / 2, th2=PI / 2),
-        5.0,
         "Maximum gravitational torque, far from any linearisation point. Where "
         "swing-up has to work and small-angle control cannot.",
     ),

@@ -5,7 +5,7 @@ to solve for. That split matters here because there are two drive modes, and
 they differ only in which rows are treated as known.
 
 Written plainly -- fixed-size arrays, explicit indexing, one linear solve per
-call -- because the required-force path is transcribed to C++ next milestone.
+call -- because the required-force path is meant to be transcribed to C++.
 """
 
 import numpy as np

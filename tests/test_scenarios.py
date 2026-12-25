@@ -6,11 +6,10 @@ import pytest
 from dpc.scenarios import SCENARIOS, by_key
 
 
-def test_every_scenario_is_a_full_state_and_a_positive_duration():
+def test_every_scenario_is_a_full_state_with_a_note():
     assert len(SCENARIOS) >= 4
     for sc in SCENARIOS:
         assert sc.s0.shape == (6,)
-        assert sc.t_end > 0.0
         assert sc.note
 
 
@@ -40,4 +39,4 @@ def test_scenarios_are_frozen():
     with pytest.raises(FrozenInstanceError):
         # The rejected assignment is what is under test, so the type
         # checker's objection to it is exactly the behaviour asserted.
-        SCENARIOS[0].t_end = 1.0  # type: ignore[misc]
+        SCENARIOS[0].label = "x"  # type: ignore[misc]

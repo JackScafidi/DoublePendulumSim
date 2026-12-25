@@ -64,3 +64,21 @@ and con. Revisit any of them.
 14. **Ruff with E, F, W, I, B, UP rules and ruff format on the whole repo.**
     Pro: one tool for lint and format. Con: the first format pass touched most
     files.
+
+## Docs pruning (Dec 2026)
+
+- **Deleted `docs/superpowers/` (the Sept 2026 plans and specs).**
+  Pro: they described modules that no longer exist (`control.py`,
+  `estimate.py`, `linearize.py`, the controller registry, neumorphic widgets).
+  Con: the reasoning behind early design choices now lives only in git history
+  (`git log -- docs/superpowers`).
+- **Deleted `docs/design/` (old dark and neumorphic artboards and their
+  generator script).** Pro: the flat style in `dashboard-visual-design.md` is
+  the only one documented. Con: no mockup files left; the dashboard itself is
+  the reference.
+- **Dropped `Scenario.t_end` and the dashboard's unused `fidelity_key`.**
+  Pro: nothing read them since experiments set `t_max` and the fidelity toggle
+  emits its key. Con: a scenario no longer carries a suggested run length.
+- **Kept `viz.py`, the `Source` protocol and `View3DPanel.render_image`.**
+  Pro: tested or intended seams (static plots, a future serial source, 3D
+  screenshots). Con: code with no caller in the app today.

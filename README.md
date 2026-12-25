@@ -1,27 +1,76 @@
 # Double pendulum on a cart
 
 Simulator and controls playground for a double inverted pendulum on a
-stepper-driven cart.
+stepper-driven cart. The plant, motor, sensors and dashboard are built; the
+control laws and the experiments that sequence them are yours to write.
+
+## Run it
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,ui]"
-dpc-dash            # the dashboard
+dpc-dash            # the dashboard (or: python -m dpc.ui.app)
 pytest -q           # tests
 ruff check dpc tests && ruff format --check dpc tests
 ```
 
-## Where your code goes
+The first start derives the equations of motion with SymPy and caches them in
+`dpc/.derivation_cache/`, so it is slow once and fast after that. CI runs the
+same ruff and pytest commands on every push and pull request.
+
+## The dashboard
+
+The top strip holds what you choose:
+
+- **Experiment.** A picker listing every `@experiment` in
+  `dpc/experiments.py`. Hover an entry to see its docstring. Picking one shows
+  its start state and note; nothing runs until you press Run.
+- **Ideal | Hardware.** Ideal gives the controller the true state and delivers
+  every command exactly. Hardware gives it quantised, noisy encoder angles and
+  a step-counted cart position through a finite-difference estimator, applies
+  the stepper's jerk, acceleration and speed limits, and delivers each command
+  one tick late. The plant physics is the same in both. Switching restarts the
+  loaded run. Presets live in `dpc/fidelity.py`; the Hardware numbers are
+  placeholders until the parts are chosen.
+- **Run / Stop / Restart.** Run starts the selected experiment from t = 0.
+  Stop ends it and tells the running commands they were interrupted. Restart
+  rebuilds the loaded experiment (fresh controllers) and runs it again.
+
+Below that: the mechanism in **2D | 3D**, a transport bar to pause, scrub and
+change playback speed, and four live plots (link angles, cart position,
+commanded vs delivered acceleration, motor torque). In Hardware mode a dashed
+trace in the same colour is the state estimate. The right column shows the
+experiment's start state, its live **Score** (whole run, then one block per
+controller segment), a readout of the active command, editable drive limits
+and the plant constants.
+
+## What's yours to fill in
 
 | File | What you write |
 |---|---|
-| `dpc/controllers/pid.py`, `lqr.py`, `mpc.py` | Your control laws. Contract in `controllers/base.py`. |
-| `dpc/experiments.py` | Experiments: command trees that sequence controllers. They appear in the dashboard's experiment picker. |
-| `tests/yours/` | Your tests (skeletons now). |
-| `dpc/estimation.py` | A Kalman filter or observer, if you want one. |
+| `dpc/controllers/pid.py`, `lqr.py`, `mpc.py` | Your control laws, as skeletons with TODO questions. Each subclasses `Controller` from `controllers/base.py`: `reset()` and `update(t, x, ref) -> u`, where u is cart acceleration in m/s². |
+| `dpc/experiments.py` | Your experiments. Each is a function decorated with `@experiment(label, start=..., t_max=...)` that returns a command tree, and it shows up in the dashboard's picker. One open-loop example works now; commented-out PID/LQR/MPC examples are there to uncomment once your controllers exist. |
+| `tests/yours/` | Your tests for the controllers and experiments. Skipped skeletons now; delete the skip once a test is real. |
+| `dpc/estimation.py` | Optional: a Kalman filter or observer, added beside the existing estimators and named in `dpc/fidelity.py`. |
 
-Framework: `dpc/commands.py` (command classes, FTCLib-style), `dpc/loop.py`
-(the closed loop), `dpc/fidelity.py` (Ideal vs Hardware), `dpc/scoring.py`.
+The equations of motion in `dpc/model.py` and `dpc/dynamics.py` are the
+simulated plant, not a model for your controllers. Derive your own.
 
-See `docs/REVIEW.md` for how the code is laid out and `docs/DECISIONS.md` for
-the choices behind it.
+## How the framework fits together
+
+- `dpc/commands.py`: the command framework, shaped like FTCLib's. Leaves are
+  `Instant`, `Run`, `Wait`, `WaitUntil`, `Hold` (open-loop acceleration) and
+  `RunController`; groups are `Sequential`, `Parallel`, `Race` and `Deadline`;
+  any command takes `.with_timeout()` and `.until()`.
+- `dpc/loop.py`: the one closed loop, used by the dashboard and the tests:
+  measure, estimate, decide, delay, actuate, integrate.
+- `dpc/scenarios.py`: named start states (`hanging`, `upright`, `nudged`,
+  `folded`, `flat`) for `@experiment(start=...)`.
+- `dpc/scoring.py`: settle time, angle error, cart travel, control effort and
+  rail contact.
+- `dpc/params.py`: every physical constant in one place.
+- `dpc/viz.py`: static matplotlib plots of a finished run.
+
+`docs/REVIEW.md` explains the layout and how it came about,
+`docs/DECISIONS.md` lists the choices behind it with pros and cons, and
+`docs/dashboard-visual-design.md` records the dashboard's style values.

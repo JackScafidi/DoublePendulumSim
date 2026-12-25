@@ -1,8 +1,6 @@
 # Dashboard visual design
 
-*2026-12-25.* Replaces the earlier neumorphic (soft-UI) design; the artboards in
-`docs/design/` show that older style and are kept only for history. Every value
-below lives in `dpc/ui/theme.py`; no panel invents its own.
+Every value below lives in `dpc/ui/theme.py`; no panel invents its own.
 
 ## Style
 
@@ -33,7 +31,7 @@ A flat technical dashboard, the kind of instrument panel you read for an hour:
 | values | 12 px mono | fixed-width fields so live numbers do not jitter |
 | ticks, units, notes | 10-11 px | muted, mono where numeric |
 
-Window padding 12, gap between cards 8, card inset 12, row pitch 24, section
+Window padding 12, gap between cards 8, card inset 8, row pitch 24, section
 headers with 16 above and 4 below plus a hairline.
 
 ## Layout

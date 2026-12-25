@@ -14,8 +14,8 @@ plant enforces the same wall on the true state -- the two are separate because
 the counter is a belief and the state is the truth, and slip is precisely the
 case where they differ.
 
-This file, minus the slip check, is transcribed to C++ next milestone:
-fixed-size arithmetic, explicit branches, no allocation.
+This file, minus the slip check, is meant to be transcribed to C++ for the
+MCU: fixed-size arithmetic, explicit branches, no allocation.
 """
 
 import math

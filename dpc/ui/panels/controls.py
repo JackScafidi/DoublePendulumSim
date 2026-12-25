@@ -95,10 +95,6 @@ class ExperimentPanel(QWidget):
     def current(self) -> Experiment:
         return self._experiments[self.experiment.currentData()]
 
-    @property
-    def fidelity_key(self) -> str:
-        return FIDELITIES[self.fidelity.active]
-
     def set_running(self, running: bool) -> None:
         self.stop.setEnabled(running)
 

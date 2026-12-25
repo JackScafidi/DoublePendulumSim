@@ -1,8 +1,7 @@
-"""Time-series plots.
+"""Static matplotlib plots of a finished run, for scripts and reports.
 
-Animation is deliberately out of scope for this milestone: the point is to
-prove the physics, and a plot of energy drift proves more than a picture of a
-swinging pendulum does.
+The live dashboard (dpc/ui) animates; these are for looking at one run closely,
+and a plot of energy drift proves more about the physics than an animation.
 """
 
 import matplotlib.pyplot as plt
