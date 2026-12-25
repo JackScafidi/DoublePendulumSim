@@ -15,3 +15,6 @@ dpc/.derivation_cache/
 
 # Local tool config -- not tracked
 .claude/
+
+# Saved sim runs (dpc/runs.py)
+runs/

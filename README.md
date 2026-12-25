@@ -35,6 +35,12 @@ The top strip holds what you choose:
 - **Run / Stop / Restart.** Run starts the selected experiment from t = 0.
   Stop ends it and tells the running commands they were interrupted. Restart
   rebuilds the loaded experiment (fresh controllers) and runs it again.
+- **Save run / Compare.** Once a run ends, Save run writes it to `runs/`
+  (states, estimates, commands, scores, experiment, Ideal or Hardware, and
+  when). Compare opens a window that overlays any saved runs on shared axes
+  with their scores side by side, whole run or per controller segment, so a
+  PID, LQR and MPC run can be judged on the same plots. `dpc/runs.py` saves
+  and loads the same files from a script.
 
 Below that, side by side: the rig in **2D | 3D**, four live plots on one
 shared time axis (link angles, cart position, commanded vs delivered
