@@ -225,3 +225,24 @@ measurement, estimate and command is unchanged (`tests/test_regression.py`).
     time. Con: the inspector shows one tab at a time, so score and live values
     are no longer visible together.
 
+## Hardware-mode drift after the push demo (Dec 2026)
+
+In Hardware mode "Push left, then right" left the cart creeping at 0.07 m/s
+after the first brake, while Ideal came to rest. Cause: the motor's jerk limit
+ramped from the bandwidth lag's output instead of from its own previous value,
+so the 200 m/s^3 limit and the 3 ms lag compounded into a 57 m/s^3 ramp. That
+was a bug. The fix gives the step generator its own ramp state (`a_gen`), so
+the ramp runs at `jerk_max` and the lag only adds delay. The leftover drift,
+A^2 / J = 0.02 m/s for a 2 m/s^2 pulse, is expected: a jerk-limited ramp loses
+a little velocity on every edge of an open-loop command, and a closed-loop
+controller corrects it. Tests: `test_jerk_limit_ramps_at_jerk_max_with_the_lag_on`
+and `test_a_symmetric_pulse_drifts_only_by_the_jerk_ramps`. Golden runs
+re-recorded: only the Hardware cases moved, Ideal is unchanged.
+
+- **The jerk limit acts on the generator's own rate, ahead of the lag.**
+  Pro: `jerk_max` means what it says, and it matches how a step generator
+  ramps its rate before the driver's bandwidth smooths it. Con: one more
+  number in `MotorState` to carry over to the firmware.
+- **Kept the open-loop demo as is, no drift compensation.**
+  Pro: it shows honestly what an unregulated acceleration command does on a
+  real drive. Con: the Hardware run ends about 4 cm left of where Ideal does.

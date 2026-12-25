@@ -37,6 +37,12 @@ class MotorState:
     v_count -- its own commanded rate -- and never against the truth.
     """
 
+    a_gen: float = 0.0
+    """m/s^2. The generator's own ramped acceleration, after the jerk, ceiling
+    and speed limits and before the bandwidth lag. The jerk limit ramps from
+    this, not from a_lag: clamping against the lagged output would compound
+    the two and ramp at a fraction of jerk_max."""
+
     a_lag: float = 0.0
     """m/s^2. State of the bandwidth lag; the acceleration actually in effect."""
 
@@ -112,7 +118,7 @@ def step(
     # 1. Jerk limit. The generator ramps its own rate; it cannot step-change
     #    acceleration.
     da = d.jerk_max * dt
-    a = min(max(a_cmd, st.a_lag - da), st.a_lag + da)
+    a = min(max(a_cmd, st.a_gen - da), st.a_gen + da)
 
     # 2. Acceleration saturation, set by torque through the pulley.
     a = min(max(a, -d.a_max), d.a_max)
@@ -178,6 +184,7 @@ def step(
     #
     #    Last, after slip, so the counter is clamped whatever else happened to
     #    it this tick.
+    a_gen = a
     a_lag = a_del
     pinned = False
     n_pin = st.n_pin
@@ -194,6 +201,7 @@ def step(
         x_count = sgn * p.x_lim
         v_count = 0.0
         a_del = 0.0
+        a_gen = 0.0
         a_lag = 0.0
         n_pin = n_pin + 1
         pinned = True
@@ -212,6 +220,7 @@ def step(
         pinned=pinned,
         state=replace(
             st,
+            a_gen=a_gen,
             a_lag=a_lag,
             v_count=v_count,
             x_count=x_count,
