@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from dpc.dynamics import deriv
+from dpc.dynamics import deriv, link_accel_terms
 from dpc.model import NumericModel
 from dpc.params import Params
 from dpc.rail import impact, side
@@ -55,6 +55,39 @@ def rk4_step(f: DerivFn, s: np.ndarray, u: float, dt: float) -> np.ndarray:
     k3 = f(s + 0.5 * dt * k2, u)
     k4 = f(s + dt * k3, u)
     return s + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+
+
+def integrate_accel(
+    model: NumericModel, s: np.ndarray, a_cart: float, p: Params, dt: float, n: int
+) -> np.ndarray:
+    """n RK4 steps of the stepper plant, cart acceleration held, end stops
+    applied after each step. Returns the new (6,) state.
+
+    The same arithmetic as rk4_step over dynamics.deriv_accel, done on plain
+    floats: one fused term evaluation and a closed-form 2x2 solve per stage,
+    and no six-element numpy arrays, which at this size cost more to allocate
+    than to add. This is the inner loop of every closed-loop run.
+    """
+    terms, pv = model.terms, p.vector()
+
+    def f(st: tuple[float, ...]) -> tuple[float, ...]:
+        b1, b2 = link_accel_terms(terms(st[0:3], st[3:6], pv), a_cart)
+        return st[3], st[4], st[5], a_cart, b1, b2
+
+    h, c = 0.5 * dt, dt / 6.0
+    st = tuple(float(v) for v in s)
+    for _ in range(n):
+        k1 = f(st)
+        k2 = f(tuple(si + h * ki for si, ki in zip(st, k1, strict=True)))
+        k3 = f(tuple(si + h * ki for si, ki in zip(st, k2, strict=True)))
+        k4 = f(tuple(si + dt * ki for si, ki in zip(st, k3, strict=True)))
+        st = tuple(
+            si + c * (a + 2.0 * b + 2.0 * d + e)
+            for si, a, b, d, e in zip(st, k1, k2, k3, k4, strict=True)
+        )
+        if side(st[0], p) != 0:
+            st = tuple(impact(model, np.array(st), p))
+    return np.array(st)
 
 
 def simulate(

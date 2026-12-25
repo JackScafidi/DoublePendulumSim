@@ -52,6 +52,24 @@ def deriv(model: NumericModel, s: np.ndarray, F: float, p: Params) -> np.ndarray
 # --------------------------------------------------------------------------
 
 
+def link_accel_terms(t: list[float], a_cart: float) -> tuple[float, float]:
+    """link_accel on the output of NumericModel.terms: the 2x2 solve written
+    out by Cramer's rule. Mll is a link mass matrix, positive definite and
+    well conditioned, so the closed form is as accurate as a general solver
+    and several times cheaper than np.linalg.solve on plain floats."""
+    _, M01, M02, M11, M12, M22, _, h1, h2 = t
+    r1 = -(M01 * a_cart + h1)
+    r2 = -(M02 * a_cart + h2)
+    det = M11 * M22 - M12 * M12
+    return (r1 * M22 - M12 * r2) / det, (M11 * r2 - M12 * r1) / det
+
+
+def _scalar_terms(model: NumericModel, s: np.ndarray, p: Params) -> list[float]:
+    q = (float(s[0]), float(s[1]), float(s[2]))
+    v = (float(s[3]), float(s[4]), float(s[5]))
+    return model.terms(q, v, p.vector())
+
+
 def link_accel(
     model: NumericModel, s: np.ndarray, a_cart: float, p: Params
 ) -> np.ndarray:
@@ -66,9 +84,7 @@ def link_accel(
     are hardest to measure stop mattering to the part of the plant the
     controller has to model.
     """
-    M, h = _terms(model, s, p)
-    rhs = -(M[1:3, 0] * a_cart + h[1:3])
-    return np.linalg.solve(M[1:3, 1:3], rhs)
+    return np.array(link_accel_terms(_scalar_terms(model, s, p), a_cart))
 
 
 def required_force(
@@ -82,8 +98,8 @@ def required_force(
     Never an input on this hardware -- a step/dir stepper has no force
     command -- but it is the diagnostic that step-loss detection needs.
     """
-    M, h = _terms(model, s, p)
-    return float(M[0, 0] * a_cart + M[0, 1:3] @ qdd_l + h[0])
+    M00, M01, M02, _, _, _, h0, _, _ = _scalar_terms(model, s, p)
+    return float(M00 * a_cart + (M01 * qdd_l[0] + M02 * qdd_l[1]) + h0)
 
 
 def motor_torque(F: float, p: Params) -> float:

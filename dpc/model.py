@@ -265,7 +265,7 @@ class NumericModel:
     should depend on Python-specific behaviour.
     """
 
-    __slots__ = ("model", "_M", "_Cqd", "_G", "_Ffric", "_E")
+    __slots__ = ("model", "_M", "_Cqd", "_G", "_Ffric", "_E", "terms")
 
     def __init__(self, model: Model):
         self.model = model
@@ -298,6 +298,18 @@ class NumericModel:
         self._E = sp.lambdify(
             (pq, pv, PARAM_SYMS), (model.T_sym + model.V_sym).subs(sub), "numpy"
         )
+
+        # The hot path: everything one solve needs, in one call. Common
+        # subexpressions are shared and the result is plain floats, so the
+        # plant integrator pays one Python call per derivative instead of four
+        # numpy ones. Same expressions as M, Cqd, G and Ffric above.
+        h = plain(model.Cqd_sym + model.G_sym + model.Ffric_sym)
+        upper = [M_p[0, 0], M_p[0, 1], M_p[0, 2], M_p[1, 1], M_p[1, 2], M_p[2, 2]]
+        self.terms = sp.lambdify(
+            (pq, pv, PARAM_SYMS), upper + list(h), "math", cse=True
+        )
+        """terms(q, v, p.vector()) -> [M00, M01, M02, M11, M12, M22, h0, h1, h2]
+        as floats, h = C*qdot + G + Ffric. Pass q and v as tuples of floats."""
 
     def M(self, qv, p: Params) -> np.ndarray:
         return np.asarray(self._M(tuple(qv), p.vector()), dtype=float)

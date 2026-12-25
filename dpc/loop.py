@@ -24,16 +24,14 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from dpc.commands import Command, Rig, Scheduler, Segment
-from dpc.dynamics import deriv_accel
 from dpc.estimation import make_estimator
 from dpc.fidelity import IDEAL, Fidelity
 from dpc.model import NumericModel
 from dpc.motor import MotorState
 from dpc.motor import step as motor_step
 from dpc.params import Params
-from dpc.rail import impact, side
 from dpc.sensors import Measurement, measure
-from dpc.simulate import rk4_step
+from dpc.simulate import integrate_accel
 
 
 @dataclass(frozen=True)
@@ -174,16 +172,7 @@ class ClosedLoop:
             pinned=mo.pinned,
         )
 
-        def f(state: np.ndarray, u: float) -> np.ndarray:
-            return deriv_accel(self.model, state, u, p)
-
-        s = self.s
-        dt = ts / sub
-        for _ in range(sub):
-            s = rk4_step(f, s, mo.a_del, dt)
-            if side(float(s[0]), p) != 0:
-                s = impact(self.model, s, p)
-        self.s = s
+        self.s = integrate_accel(self.model, self.s, mo.a_del, p, ts / sub, sub)
         self.motor = mo.state
         self.i += 1
 
