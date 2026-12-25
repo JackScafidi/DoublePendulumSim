@@ -17,6 +17,8 @@ from typing import Protocol
 import numpy as np
 
 from dpc.commands import Command as Cmd
+from dpc.commands import controllers_in
+from dpc.controllers.base import Controller, Tunable
 from dpc.fidelity import IDEAL, Fidelity
 from dpc.loop import ClosedLoop
 from dpc.model import NumericModel
@@ -55,6 +57,10 @@ class SimSource:
         self._build: Callable[[], Cmd] | None = None
         self._s0 = np.zeros(6)
         self._t_end = 0.0
+        self.tuned: dict[str, float] = {}
+        """"label.name" -> value set from the dashboard. Re-applied to the fresh
+        controllers on every restart, so a tuned gain survives Restart."""
+        self._targets: list[tuple[str, Controller]] = []
 
     # Pass-throughs the dashboard reads.
     params = property(lambda self: self.loop.base_params)
@@ -86,7 +92,43 @@ class SimSource:
 
     def restart(self) -> None:
         assert self._build is not None, "start first"
-        self.loop.start(self._build(), self._s0, self._t_end)
+        tree = self._build()
+        self._targets = controllers_in(tree)
+        for key in list(self.tuned):
+            try:
+                self._apply(key, self.tuned[key])
+            except ValueError:  # the new tree has no such tunable
+                del self.tuned[key]
+        self.loop.start(tree, self._s0, self._t_end)
+
+    def tunables(self) -> list[tuple[str, Tunable, float]]:
+        """(label, tunable, current value) for every tunable in the loaded
+        tree, one row per label and name."""
+        out, seen = [], set()
+        for label, ctrl in self._targets:
+            for p in ctrl.tunables:
+                if (label, p.name) not in seen:
+                    seen.add((label, p.name))
+                    out.append((label, p, float(getattr(ctrl, p.name))))
+        return out
+
+    def _apply(self, key: str, value: float) -> float:
+        """Clamp to the declared range and write into every controller under
+        that label. Returns the value applied."""
+        label, _, name = key.rpartition(".")
+        hits = [
+            (c, p)
+            for lab, c in self._targets
+            if lab == label
+            for p in c.tunables
+            if p.name == name
+        ]
+        if not hits:
+            raise ValueError(f"no tunable {key!r} in the loaded experiment")
+        for c, p in hits:
+            value = min(max(value, p.lo), p.hi)
+            c.set_tunable(name, value)
+        return value
 
     def stop(self) -> None:
         self.loop.stop()
@@ -97,6 +139,9 @@ class SimSource:
             self.restart()
         elif cmd.kind == "stop":
             self.stop()
+        elif cmd.kind == "set_param" and cmd.name.startswith("controller."):
+            key = cmd.name.removeprefix("controller.")
+            self.tuned[key] = self._apply(key, cmd.value)
         elif cmd.kind == "set_param":
             target, _, name = cmd.name.partition(".")
             if target != "drive":

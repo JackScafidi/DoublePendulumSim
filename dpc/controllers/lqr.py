@@ -11,6 +11,11 @@ from dpc.controllers.base import Controller
 class LQR(Controller):
     """TODO: one sentence on the operating point this gain is designed for."""
 
+    # Optional live tuning: list Q/R weights here to get dashboard sliders
+    # (see Tunable in controllers/base.py; log=True suits weights). If K is
+    # precomputed from them, override set_tunable() to recompute it.
+    # tunables = (Tunable("r", default=..., lo=..., hi=..., log=True), ...)
+
     def __init__(self, dt: float):
         super().__init__(dt)
         # TODO: Q and R as constructor arguments.

@@ -117,3 +117,32 @@ measurement, estimate and command is unchanged (`tests/test_regression.py`).
 20. **No Numba or C extension.** Pro: no new dependency, code stays plain
     Python. Con: leaves maybe another 2-3x on the table; worth it only if MPC
     rollouts need the plant thousands of times per tick.
+
+## Live tuning (Dec 2026)
+
+- **Live tuning is declared on the controller (`tunables`, a tuple of `Tunable`), not configured in the UI.**
+  Pro: the law owns its own ranges, and the same list maps onto what the
+  MCU's serial link may write. Con: one more class attribute to learn; a
+  value only gets a slider if you list it.
+- **Each tunable is a plain attribute (`self.kp`), written between ticks through `set_tunable()`.**
+  Pro: no getters, reads the same as hand-written C; override to recompute
+  a derived gain. Con: a law that copies the value into something else must
+  override `set_tunable()` or the slider looks dead.
+- **Sliders are grouped and addressed by the RunController's label** (`controller.PID.kp`).
+  Pro: "PID, then LQR" gets two groups, and the key goes down the existing
+  `set_param` Command path like the drive constants. Con: two RunControllers
+  with the same label share one set of sliders; name them to split them.
+- **Tuned values survive Restart and the fidelity toggle, and clear when you run a different experiment.**
+  Pro: tune, restart, compare without losing your place. Con: they live
+  only in memory; use the card's copy button to paste them into code.
+- **The source clamps to the declared range**, not just the slider.
+  Pro: the same check the firmware will need, so a bad serial write cannot
+  send a wild gain. Con: an out-of-range value from code is silently
+  clamped rather than rejected.
+- **The demo controller (`Shake`) lives in `dpc/demo.py`, registered from the dashboard, not in `experiments.py` or `controllers/`.**
+  Pro: your files stay yours; it is open-loop and clearly not a control law.
+  Con: the demo experiment only appears in the dashboard, not in a batch
+  run that imports `dpc.experiments` alone.
+- **The Tuning card is hidden when nothing in the experiment declares tunables.**
+  Pro: no layout change for experiments without them. Con: you only discover
+  it once a controller declares something (the demo shows it).

@@ -11,6 +11,10 @@ from dpc.controllers.base import Controller
 class PID(Controller):
     """TODO: one sentence on what this law regulates."""
 
+    # Optional live tuning: list gains here to get dashboard sliders for them
+    # (see Tunable in controllers/base.py). Each becomes self.<name>.
+    # tunables = (Tunable("kp", default=..., lo=..., hi=...), ...)
+
     def __init__(self, dt: float):
         super().__init__(dt)
         # TODO: gains as constructor arguments.

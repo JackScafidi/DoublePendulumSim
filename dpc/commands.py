@@ -421,6 +421,24 @@ class Deadline(_ParallelBase):
         return not self._running[0]
 
 
+def controllers_in(root: Command) -> list[tuple[str, Controller]]:
+    """Every controller a RunController in the tree drives, with that
+    RunController's label, in tree order. Follows groups through their
+    `commands`; a controller used twice is listed once."""
+    out: list[tuple[str, Controller]] = []
+    seen: set[int] = set()
+
+    def walk(c: Command) -> None:
+        if isinstance(c, RunController) and id(c.controller) not in seen:
+            seen.add(id(c.controller))
+            out.append((c.label, c.controller))
+        for child in getattr(c, "commands", ()):
+            walk(child)
+
+    walk(root)
+    return out
+
+
 # --------------------------------------------------------------------------
 # Running a tree
 # --------------------------------------------------------------------------

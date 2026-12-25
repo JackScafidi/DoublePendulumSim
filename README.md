@@ -56,6 +56,10 @@ and the plant constants.
 The equations of motion in `dpc/model.py` and `dpc/dynamics.py` are the
 simulated plant, not a model for your controllers. Derive your own.
 
+Live tuning: give a controller a `tunables = (Tunable(...), ...)` list (see
+`controllers/base.py`) and the dashboard's Tuning card gets a slider per entry
+that retunes it mid-run. The "Tuning demo" experiment (`dpc/demo.py`) shows it.
+
 ## How the framework fits together
 
 - `dpc/commands.py`: the command framework, shaped like FTCLib's. Leaves are

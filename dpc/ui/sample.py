@@ -74,7 +74,8 @@ class Command:
     """"start" | "stop" | "reset" | "set_param"."""
 
     name: str = ""
-    """Dotted target for set_param: "drive.a_max" or "controller.a"."""
+    """Dotted target for set_param: "drive.a_max", or "controller.<label>.<name>"
+    for a controller's declared Tunable, e.g. "controller.PID.kp"."""
 
     value: float = 0.0
 

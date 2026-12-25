@@ -11,6 +11,11 @@ from dpc.controllers.base import Controller
 class MPC(Controller):
     """TODO: one sentence on the cost and constraints this law optimises."""
 
+    # Optional live tuning: list weights here to get dashboard sliders
+    # (see Tunable in controllers/base.py). Override set_tunable() if a
+    # change must rebuild anything precomputed.
+    # tunables = (Tunable("q_th1", default=..., lo=..., hi=..., log=True), ...)
+
     def __init__(self, dt: float):
         super().__init__(dt)
         # TODO: horizon length, Q, R, terminal cost.

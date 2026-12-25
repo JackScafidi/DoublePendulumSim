@@ -12,6 +12,6 @@ This package is destined for the MCU, so keep it free of dpc.ui imports and
 of Python tricks that will not survive being rewritten in C++.
 """
 
-from dpc.controllers.base import Controller
+from dpc.controllers.base import Controller, Tunable
 
-__all__ = ["Controller"]
+__all__ = ["Controller", "Tunable"]

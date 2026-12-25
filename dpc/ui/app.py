@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import dpc.demo  # noqa: F401  (registers the tuning demo experiment)
 from dpc.experiments import EXPERIMENTS, Experiment
 from dpc.fidelity import PRESETS
 from dpc.model import build as build_model
@@ -38,6 +39,7 @@ from dpc.ui.panels.controls import (
     TransportPanel,
 )
 from dpc.ui.panels.plots import PlotPanel
+from dpc.ui.panels.tuning import TuningPanel
 from dpc.ui.panels.view3d import View3DPanel
 from dpc.ui.sample import Command, SampleBuffer
 from dpc.ui.source import SimSource
@@ -130,9 +132,19 @@ class Dashboard(QMainWindow):
         left.addWidget(self.plots, 7)
         outer.addLayout(left, 1)
 
+        right = QVBoxLayout()
+        right.setSpacing(T.GAP_PANEL)
         self.constants = ConstantsPanel()
         self.constants.changed.connect(self._on_constant_changed)
-        outer.addWidget(card(None, self.constants))
+        right.addWidget(card(None, self.constants), 1)
+        self.tuning = TuningPanel()
+        self.tuning.changed.connect(self._on_tuned)
+        self.tuning_card = card("Tuning", self.tuning)
+        self.tuning_card.head.addWidget(self.tuning.copy_btn)
+        self.tuning_card.head.addWidget(self.tuning.reset_btn)
+        self.tuning_card.setVisible(False)
+        right.addWidget(self.tuning_card)
+        outer.addLayout(right)
 
         self.setCentralWidget(root)
 
@@ -145,6 +157,18 @@ class Dashboard(QMainWindow):
         self.params = self.source.params
         self.plots.set_limits(self.params)
         self.constants.set_params(self.params, self.source.substeps)
+
+    def _on_tuned(self, key: str, value: float) -> None:
+        """A slider moved: same Command path, lands on the next tick."""
+        self.source.send(
+            Command(kind="set_param", name=f"controller.{key}", value=value)
+        )
+        self.tuning.set_value(key, self.source.tuned[key])
+
+    def _refresh_tuning(self) -> None:
+        items = self.source.tunables()
+        self.tuning.set_tunables(items)
+        self.tuning_card.setVisible(bool(items))
 
     def _on_view(self, i: int) -> None:
         self.views.setCurrentIndex(i)
@@ -175,6 +199,8 @@ class Dashboard(QMainWindow):
     def run(self) -> None:
         """Start the selected experiment from its own start state."""
         exp = self.experiments.current
+        if self.loaded is None or exp.key != self.loaded.key:
+            self.source.tuned.clear()  # tuned values belong to one experiment
         self.loaded = exp
         self.source.params = self.params
         self.source.start(lambda: exp.build(self.source.params), exp.start, exp.t_max)
@@ -211,6 +237,7 @@ class Dashboard(QMainWindow):
         self._t_wall = time.perf_counter()
         self.transport.set_status("")
         self.experiments.set_running(True)
+        self._refresh_tuning()
         self.playing = True
         self.transport.play.setChecked(True)
 
