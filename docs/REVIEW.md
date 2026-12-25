@@ -51,8 +51,9 @@ command style is the one in use and is what this refactor copies.
 
 ## Physical parameters the sim hard-codes
 
-All in `dpc/params.py` unless noted. These are for the hardware task to
-confirm or replace.
+All in `dpc/params.py`. These were the pre-hardware values; they are now the
+`LEGACY` preset, and the defaults follow the hardware proposal (see
+DECISIONS.md 21 to 29 and `dpc/assets/rig/README.md`).
 
 - Masses: cart 0.30 kg, rotor equivalent J/r² 1.33 kg, link 1 0.075 kg, link 2 0.045 kg
 - Links: l1 = l2 = 0.20 m, COM 0.12 m and 0.10 m, I1 3.0e-4, I2 1.5e-4 kg m²

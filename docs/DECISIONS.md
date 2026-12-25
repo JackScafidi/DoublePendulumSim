@@ -184,3 +184,9 @@ measurement, estimate and command is unchanged (`tests/test_regression.py`).
 28. **3D view draws the CAD STLs when params' l1 matches the CAD, else placeholder boxes.** Joint frames come from dimensions.json (shoulder 120 mm up, elbow at l1); base_static (motor, feet, box) is drawn too. STLs kept as exported, 1.5 MB, not decimated.
     Pro: dropping in new CAD is copy files + update params. Con: the repo
     carries 1.5 MB of meshes; legacy params still show boxes.
+
+29. **Re-recorded `tests/data/golden_runs.npz` for the new hardware parameters and sensors.**
+    Before re-recording, the `LEGACY` params under Ideal reproduced the old
+    `swing_ideal` run to 6e-13, so the plant code is unchanged. Pro: the
+    regression guard now protects the build you'll use. Con: the old golden
+    trajectories are only in git history.
