@@ -6,12 +6,12 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
 from dpc.experiments import EXPERIMENTS  # noqa: E402
 from dpc.params import Params  # noqa: E402
 from dpc.scoring import Score  # noqa: E402
-from dpc.ui.panels.constants import ConstantsPanel  # noqa: E402
+from dpc.ui.panels.inspector import Inspector  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -21,7 +21,7 @@ def qapp():
 
 @pytest.fixture
 def panel(qapp):
-    p = ConstantsPanel()
+    p = Inspector()
     p.set_experiment(next(iter(EXPERIMENTS.values())))
     p.set_params(Params(), 2)
     return p
@@ -35,7 +35,22 @@ def test_nothing_is_marked_at_the_defaults(panel):
     assert not any(r.modified for r in panel._rows.values())
 
 
-def test_the_experiment_section_names_it(panel):
+def test_the_tabs_are_score_live_parameters(panel):
+    assert [panel.tabText(i) for i in range(panel.count())] == [
+        "Score",
+        "Live",
+        "Parameters",
+    ]
+
+
+def test_another_panel_drops_in_as_a_tab(panel):
+    w = QLabel("gains")
+    i = panel.add_tab("Gains", w)
+    assert panel.tabText(i) == "Gains"
+    assert panel.widget(i) is w
+
+
+def test_the_score_tab_opens_with_the_experiment(panel):
     exp = next(iter(EXPERIMENTS.values()))
     assert exp.label in panel._experiment_head.label.text()
 
@@ -59,12 +74,13 @@ def test_the_marker_keeps_its_column_when_unmodified(panel):
 
 
 def test_the_filter_collapses_to_only_what_changed(panel):
+    # isHidden, not isVisibleTo: the rows sit on a tab that is not showing.
     panel._edited("drive.a_max", 4.0)
     panel.filter_btn.setChecked(True)
-    assert panel._rows["drive.a_max"].isVisibleTo(panel)
-    assert not panel._rows["drive.v_max"].isVisibleTo(panel)
+    assert not panel._rows["drive.a_max"].isHidden()
+    assert panel._rows["drive.v_max"].isHidden()
     panel.filter_btn.setChecked(False)
-    assert panel._rows["drive.v_max"].isVisibleTo(panel)
+    assert not panel._rows["drive.v_max"].isHidden()
 
 
 def test_reset_emits_every_modified_value_back_at_its_baseline(panel):

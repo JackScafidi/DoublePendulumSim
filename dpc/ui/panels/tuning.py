@@ -4,7 +4,7 @@ Builds itself from Controller.tunables (dpc/controllers/base.py), grouped by
 the RunController's label, so "PID, then LQR" gets a PID group and an LQR
 group. A drag emits (key, value) with key "label.name"; the dashboard sends it
 down the same Command path as the drive constants, so it lands on the next
-tick. The dashboard hides the card when nothing in the experiment is
+tick. The dashboard hides the Gains tab when nothing in the experiment is
 tunable.
 """
 
@@ -28,8 +28,6 @@ from dpc.ui.widgets import Slider, button
 STEPS = 1000
 """Slider resolution."""
 
-MAX_HEIGHT = 360
-"""px. Past this the card scrolls instead of squeezing the constants."""
 
 
 def to_frac(p: Tunable, v: float) -> float:
@@ -109,7 +107,6 @@ class TuningPanel(QScrollArea):
         super().__init__(parent)
         self.setWidgetResizable(True)
         self.setFixedWidth(T.CONSTANTS_WIDTH)
-        self.setMaximumHeight(MAX_HEIGHT)
         self.setFrameShape(QFrame.Shape.NoFrame)
         body = QWidget()
         self._v = QVBoxLayout(body)
@@ -117,7 +114,7 @@ class TuningPanel(QScrollArea):
         self._v.setSpacing(0)
         self.setWidget(body)
 
-        # The dashboard puts these two in the card header.
+        # The dashboard puts these two above the sliders in the Gains tab.
         self.copy_btn = button("copy", tip="Copy tuned values as Python")
         self.copy_btn.clicked.connect(self.copy_values)
         self.reset_btn = button("reset", tip="Return every slider to its default")

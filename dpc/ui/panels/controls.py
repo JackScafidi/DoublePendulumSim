@@ -1,11 +1,11 @@
-"""The two control strips: what to run, and how to watch it.
+"""The two bars: what to run (top), and how to watch it (timeline, bottom).
 
 Both are pure widgets: they emit what the user did and hold no simulation
 state. The window owns the source and the clock.
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel
 
 from dpc.experiments import Experiment
 from dpc.fidelity import PRESETS
@@ -32,8 +32,9 @@ FIDELITIES = tuple(PRESETS)
 """Preset keys in toggle order: ("ideal", "hardware")."""
 
 
-class ExperimentPanel(QWidget):
-    """Experiment picker, fidelity toggle, Run / Stop / Restart."""
+class ExperimentPanel(QFrame):
+    """The top bar: title, experiment picker, fidelity toggle, then Restart,
+    Stop and Run at the far right."""
 
     run_pressed = Signal()
     stop_pressed = Signal()
@@ -45,18 +46,17 @@ class ExperimentPanel(QWidget):
         super().__init__(parent)
         self._experiments = experiments
 
+        self.setObjectName("topBar")
+        self.setFixedHeight(T.BAR_H)
         h = QHBoxLayout(self)
-        h.setContentsMargins(2, 0, 2, 0)
+        h.setContentsMargins(T.PAD_BAR, 0, T.PAD_BAR, 0)
         h.setSpacing(T.PAD_PANEL)
 
         title = QLabel("Double pendulum on a cart")
         title.setObjectName("title")
         h.addWidget(title)
-        h.addStretch(1)
+        h.addSpacing(2 * T.PAD_PANEL)
 
-        lab = QLabel("Experiment")
-        lab.setObjectName("sectionTitle")
-        h.addWidget(lab)
         self.experiment = Combo()
         self.experiment.setMinimumWidth(220)
         for i, e in enumerate(experiments.values()):
@@ -75,8 +75,8 @@ class ExperimentPanel(QWidget):
             lambda i: self.fidelity_changed.emit(FIDELITIES[i])
         )
         h.addWidget(self.fidelity)
+        h.addStretch(1)
 
-        h.addSpacing(T.PAD_PANEL)
         self.restart = button("Restart", tip="Run the same experiment from t = 0")
         self.stop = button("Stop", tip="End the run; commands get end(interrupted)")
         self.run = button("Run", primary=True)
@@ -99,8 +99,8 @@ class ExperimentPanel(QWidget):
         self.stop.setEnabled(running)
 
 
-class TransportPanel(QWidget):
-    """Play, scrub, speed, and an honest status."""
+class TransportPanel(QFrame):
+    """The timeline bar: play, clock, scrub, speed, and an honest status."""
 
     play_toggled = Signal(bool)
     scrubbed = Signal(float)
@@ -112,10 +112,12 @@ class TransportPanel(QWidget):
         super().__init__(parent)
         self._t_end = 1.0
         self._suppress = False
+        self.setObjectName("timeline")
+        self.setFixedHeight(T.BAR_H)
 
         h = QHBoxLayout(self)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(T.GAP_PANEL)
+        h.setContentsMargins(T.PAD_BAR, 0, T.PAD_BAR, 0)
+        h.setSpacing(T.PAD_BAR)
 
         self.play = IconButton("pause")
         self.play.setCheckable(True)
@@ -123,21 +125,34 @@ class TransportPanel(QWidget):
         self.play.toggled.connect(self._on_play)
         h.addWidget(self.play)
 
+        # Fixed width at the widest time a run can show, so the digits
+        # changing never moves the groove beside it.
+        self.clock = QLabel()
+        self.clock.setObjectName("clock")
+        h.addWidget(self.clock)
+        self._show_clock(0.0)
+
         self.slider = Slider()
         self.slider.setRange(0, SCRUB_STEPS)
         self.slider.valueChanged.connect(self._on_scrub)
         h.addWidget(self.slider, 1)
-
-        # Fixed width, always in the layout: the slider is the only thing that
-        # stretches, so a neighbour changing width would move the thumb.
-        self.status = StatusPill(STATUSES)
-        h.addWidget(self.status)
 
         self.speeds = SegmentedControl(
             tuple(f"{s:g}×" for s in self.SPEEDS), active=self.SPEEDS.index(1.0)
         )
         self.speeds.selected.connect(lambda i: self.speed_changed.emit(self.SPEEDS[i]))
         h.addWidget(self.speeds)
+
+        # Fixed width, always in the layout: the slider is the only thing that
+        # stretches, so a neighbour changing width would move the thumb.
+        self.status = StatusPill(STATUSES)
+        h.addWidget(self.status)
+
+    def showEvent(self, event) -> None:
+        # Measured once shown, after the window's stylesheet set the mono font.
+        super().showEvent(event)
+        fm = self.clock.fontMetrics()
+        self.clock.setFixedWidth(fm.horizontalAdvance("000.00 / 000.00 s"))
 
     def _on_play(self, on: bool) -> None:
         self.play.glyph = "pause" if on else "play"
@@ -150,12 +165,17 @@ class TransportPanel(QWidget):
 
     def set_range(self, t_end: float) -> None:
         self._t_end = max(t_end, 1e-9)
+        self._show_clock(0.0)
 
     def set_cursor(self, t: float) -> None:
         """Moved by the clock, so the scrub signal is suppressed."""
         self._suppress = True
         self.slider.setValue(round(t / self._t_end * SCRUB_STEPS))
         self._suppress = False
+        self._show_clock(t)
+
+    def _show_clock(self, t: float) -> None:
+        self.clock.setText(f"{t:.2f} / {self._t_end:.2f} s")
 
     def set_status(self, text: str) -> None:
         self.status.set_status(text, alert=text == BEHIND)

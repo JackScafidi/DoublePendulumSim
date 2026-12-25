@@ -235,3 +235,52 @@ def stylesheet() -> str:
     }}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
     """
+
+
+# -- Layout (docked panels) ---------------------------------------------------
+#
+# Sizes for the docked layout, and the stylesheet rules for the bars, panels,
+# tabs and splitter it adds. Kept apart from the values above so a colour pass
+# and a layout pass merge cleanly; colours here are only references.
+
+BAR_H = 44
+"""Top bar and timeline bar."""
+HEAD_H = 32
+"""Rig panel header row; the inspector's tab bar is the same height."""
+PLOT_HEAD_H = 24
+AXIS_W = 46
+"""Left axis width, the same on every plot so the four plot areas line up."""
+INSPECTOR_W = 324
+PAD_BAR = 12
+PAD_INSPECTOR = 8
+SPLIT_W = 1
+"""Splitter handle: the hairline between docked panels."""
+
+
+def layout_stylesheet() -> str:
+    """Appended to stylesheet(): the docked panels are flat fills separated by
+    1 px gaps that show the window's border colour through them."""
+    return f"""
+    QWidget#root {{ background: {BORDER}; }}
+    QFrame#topBar {{ background: {SURFACE}; border-bottom: 1px solid {BORDER}; }}
+    QFrame#timeline {{ background: {SURFACE}; border-top: 1px solid {BORDER}; }}
+    QFrame#panel, QFrame#plotBlock {{ background: {SURFACE}; border: none; }}
+    QFrame#rule {{ background: {BORDER}; border: none; }}
+    QSplitter::handle {{ background: {BORDER}; }}
+    QLabel#clock {{ font-family: "{fonts()[1]}"; font-size: {SIZE_VALUE}px; }}
+
+    QTabWidget::pane {{ border: none; background: {SURFACE}; }}
+    QTabBar {{ background: {SURFACE}; }}
+    QTabBar::tab {{
+        background: transparent;
+        color: {TEXT_3};
+        height: {HEAD_H - 2}px;
+        padding: 0 {PAD_PANEL + 4}px;
+        border: none;
+        border-bottom: 2px solid transparent;
+    }}
+    QTabBar::tab:hover {{ color: {TEXT_2}; }}
+    QTabBar::tab:selected {{
+        color: {TEXT}; font-weight: 600; border-bottom-color: {ACCENT};
+    }}
+    """

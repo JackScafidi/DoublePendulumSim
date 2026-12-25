@@ -4,6 +4,9 @@ Owns the sample buffer, the source and the playback clock; the panels render
 what they are handed. You pick an experiment (dpc/experiments.py), a fidelity
 (Ideal / Hardware), and Run / Stop / Restart it.
 
+Layout: top bar; a splitter of rig view | plots | inspector; one timeline bar
+across the bottom.
+
 tick() is callable without the timer, so a test can drive the clock itself.
 """
 
@@ -12,11 +15,14 @@ import sys
 import time
 from types import SimpleNamespace
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
+    QFrame,
     QHBoxLayout,
+    QLabel,
     QMainWindow,
+    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -29,8 +35,6 @@ from dpc.model import build as build_model
 from dpc.params import Params
 from dpc.ui import theme as T
 from dpc.ui.panels.animation import AnimationPanel
-from dpc.ui.panels.card import card
-from dpc.ui.panels.constants import ConstantsPanel
 from dpc.ui.panels.controls import (
     BEHIND,
     DONE,
@@ -38,6 +42,7 @@ from dpc.ui.panels.controls import (
     ExperimentPanel,
     TransportPanel,
 )
+from dpc.ui.panels.inspector import Inspector
 from dpc.ui.panels.plots import PlotPanel
 from dpc.ui.panels.tuning import TuningPanel
 from dpc.ui.panels.view3d import View3DPanel
@@ -59,7 +64,7 @@ class Dashboard(QMainWindow):
     def __init__(self, model=None, params: Params | None = None):
         super().__init__()
         self.setWindowTitle("Double pendulum on a cart")
-        self.setStyleSheet(T.stylesheet())
+        self.setStyleSheet(T.stylesheet() + T.layout_stylesheet())
         self.resize(1440, 900)
 
         self.params = params or Params()
@@ -81,8 +86,8 @@ class Dashboard(QMainWindow):
         self._scored_n = -1
 
         self._build()
-        self.constants.set_experiment(self.experiments.current)
-        self.constants.set_params(self.params, self.source.substeps)
+        self._on_experiment()
+        self.inspector.set_params(self.params, self.source.substeps)
         self.experiments.set_running(False)
 
         self._timer = QTimer(self)
@@ -94,22 +99,17 @@ class Dashboard(QMainWindow):
     def _build(self) -> None:
         root = QWidget()
         root.setObjectName("root")
-        outer = QHBoxLayout(root)
-        outer.setContentsMargins(T.PAD_WINDOW, T.PAD_WINDOW, T.PAD_WINDOW, T.PAD_WINDOW)
-        outer.setSpacing(T.GAP_PANEL)
-
-        left = QVBoxLayout()
-        left.setSpacing(T.GAP_PANEL)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
         self.experiments = ExperimentPanel(EXPERIMENTS)
         self.experiments.run_pressed.connect(self.run)
         self.experiments.stop_pressed.connect(self.stop)
         self.experiments.restart_pressed.connect(self.restart)
         self.experiments.fidelity_changed.connect(self.set_fidelity)
-        self.experiments.experiment_changed.connect(
-            lambda: self.constants.set_experiment(self.experiments.current)
-        )
-        left.addWidget(self.experiments)
+        self.experiments.experiment_changed.connect(self._on_experiment)
+        outer.addWidget(self.experiments)
 
         self.animation = AnimationPanel()
         self.view3d = View3DPanel()
@@ -118,33 +118,57 @@ class Dashboard(QMainWindow):
         self.views.addWidget(self.view3d)
         self.view_toggle = SegmentedControl(("2D", "3D"))
         self.view_toggle.selected.connect(self._on_view)
-        self.mechanism = card("Mechanism", self.views)
-        self.mechanism.head.insertWidget(1, self.view_toggle)
-        left.addWidget(self.mechanism, 5)
+        rig = QFrame()
+        rig.setObjectName("panel")
+        v = QVBoxLayout(rig)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(T.PAD_PANEL + 4, 0, T.PAD_PANEL, 0)
+        title = QLabel("Rig")
+        title.setObjectName("panelTitle")
+        title.setFixedHeight(T.HEAD_H)
+        head.addWidget(title)
+        head.addStretch(1)
+        head.addWidget(self.view_toggle)
+        v.addLayout(head)
+        v.addWidget(self.views, 1)
+
+        self.plots = PlotPanel()
+
+        self.inspector = Inspector()
+        self.inspector.changed.connect(self._on_constant_changed)
+
+        self.body = QSplitter(Qt.Orientation.Horizontal)
+        self.body.setHandleWidth(T.SPLIT_W)
+        self.body.setChildrenCollapsible(False)
+        for i, w in enumerate((rig, self.plots, self.inspector)):
+            self.body.addWidget(w)
+            self.body.setStretchFactor(i, 0 if w is self.inspector else 1)
+        rest = self.width() - T.INSPECTOR_W
+        self.body.setSizes([rest // 2, rest - rest // 2, T.INSPECTOR_W])
+        outer.addWidget(self.body, 1)
 
         self.transport = TransportPanel()
         self.transport.play_toggled.connect(self._on_play)
         self.transport.speed_changed.connect(self._on_speed)
         self.transport.scrubbed.connect(self._on_scrub)
-        left.addWidget(card(None, self.transport, inset=6))
+        outer.addWidget(self.transport)
 
-        self.plots = PlotPanel()
-        left.addWidget(self.plots, 7)
-        outer.addLayout(left, 1)
-
-        right = QVBoxLayout()
-        right.setSpacing(T.GAP_PANEL)
-        self.constants = ConstantsPanel()
-        self.constants.changed.connect(self._on_constant_changed)
-        right.addWidget(card(None, self.constants), 1)
+        # Gains: one slider per tunable of the loaded experiment, as a tab.
         self.tuning = TuningPanel()
         self.tuning.changed.connect(self._on_tuned)
-        self.tuning_card = card("Tuning", self.tuning)
-        self.tuning_card.head.addWidget(self.tuning.copy_btn)
-        self.tuning_card.head.addWidget(self.tuning.reset_btn)
-        self.tuning_card.setVisible(False)
-        right.addWidget(self.tuning_card)
-        outer.addLayout(right)
+        gains = QWidget()
+        g = QVBoxLayout(gains)
+        g.setContentsMargins(T.PAD_INSPECTOR, T.PAD_INSPECTOR, T.PAD_INSPECTOR, 0)
+        tools = QHBoxLayout()
+        tools.addStretch(1)
+        tools.addWidget(self.tuning.copy_btn)
+        tools.addWidget(self.tuning.reset_btn)
+        g.addLayout(tools)
+        g.addWidget(self.tuning, 1)
+        self.gains_tab = self.inspector.add_tab("Gains", gains)
+        self.inspector.setTabVisible(self.gains_tab, False)
 
         self.setCentralWidget(root)
 
@@ -156,7 +180,15 @@ class Dashboard(QMainWindow):
         self.source.send(Command(kind="set_param", name=name, value=value))
         self.params = self.source.params
         self.plots.set_limits(self.params)
-        self.constants.set_params(self.params, self.source.substeps)
+        self.inspector.set_params(self.params, self.source.substeps)
+
+    def _on_experiment(self) -> None:
+        exp = self.experiments.current
+        self.inspector.set_experiment(exp)
+        if self.loaded is None:
+            # Nothing loaded yet, so the timeline can show this run's length.
+            self.t_end = exp.t_max
+            self.transport.set_range(exp.t_max)
 
     def _on_tuned(self, key: str, value: float) -> None:
         """A slider moved: same Command path, lands on the next tick."""
@@ -168,7 +200,7 @@ class Dashboard(QMainWindow):
     def _refresh_tuning(self) -> None:
         items = self.source.tunables()
         self.tuning.set_tunables(items)
-        self.tuning_card.setVisible(bool(items))
+        self.inspector.setTabVisible(self.gains_tab, bool(items))
 
     def _on_view(self, i: int) -> None:
         self.views.setCurrentIndex(i)
@@ -233,7 +265,7 @@ class Dashboard(QMainWindow):
         self.plots.set_limits(self.params)
         self.play_head = 0.0
         self._scored_n = -1
-        self.constants.set_score([])
+        self.inspector.set_score([])
         self._t_wall = time.perf_counter()
         self.transport.set_status("")
         self.experiments.set_running(True)
@@ -297,38 +329,30 @@ class Dashboard(QMainWindow):
         try:
             scores = self.loaded.score(log)
         except Exception as e:  # noqa: BLE001  (user code: show, do not crash)
-            self.constants.set_score(f"score() raised {type(e).__name__}: {e}")
+            self.inspector.set_score(f"score() raised {type(e).__name__}: {e}")
             return
-        self.constants.set_score(scores)
+        self.inspector.set_score(scores)
 
     def _render(self) -> None:
         self.transport.set_cursor(self.play_head)
         s = self.buffer.at(self.play_head)
-        # The 2D panel always gets the sample: it keeps the trail and the
-        # header readout, and costs nothing to update while hidden.
+        # The 2D panel always gets the sample: it keeps the trail, and costs
+        # nothing to update while hidden.
         self.animation.show_sample(s, self.params)
         if self.views.currentWidget() is self.view3d:
             self.view3d.show_sample(s, self.params)
-        self._render_header()
         self.plots.redraw(
             self.buffer.window(max(0.0, self.play_head - WINDOW_S), self.play_head)
         )
         self._render_live(s)
 
-    def _render_header(self) -> None:
-        clock = f"t {self.play_head:6.3f} / {self.t_end:.2f} s  {self.speed:g}×"
-        readout = self.animation.readout_text()
-        self.mechanism.head_right.set_full(
-            f"{readout}    {clock}" if readout else clock
-        )
-
     def _render_live(self, s) -> None:
         """Fixed-width fields, so a live column does not jitter sideways."""
         if s is None:
-            self.constants.set_live([("—", "no run yet", "")])
+            self.inspector.set_live([("—", "no run yet", "")])
             return
         x_true = float(s.truth[0]) if s.truth is not None else float("nan")
-        self.constants.set_live(
+        self.inspector.set_live(
             [
                 ("mode", s.mode, ""),
                 (

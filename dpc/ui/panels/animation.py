@@ -343,22 +343,3 @@ class AnimationPanel(QWidget):
         q.setBrush(QColor(T.TH2))
         q.drawEllipse(tip, T.TIP_R, T.TIP_R)
         q.setBrush(Qt.BrushStyle.NoBrush)
-
-    # -- readout ----------------------------------------------------------
-
-    def readout_text(self) -> str:
-        """The three live angles, for the card header.
-
-        Drawn at (16, 24) over the canvas they floated in the dead band above
-        the mechanism with nothing to anchor them. In the header they sit
-        beside the card's own name, and the canvas is left to the mechanism.
-        """
-        s = self._sample
-        if s is None:
-            return ""
-        th1, th2 = self._angles(s)
-        return (
-            f"θ₁ {math.degrees(th1):7.1f}°   "
-            f"θ₂ {math.degrees(th2):7.1f}°   "
-            f"x {self._cart_x(s):7.3f} m"
-        )

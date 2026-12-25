@@ -42,7 +42,7 @@ def test_window_assembles_with_every_panel(dash):
         "view3d",
         "transport",
         "plots",
-        "constants",
+        "inspector",
     ):
         assert getattr(dash, name) is not None
 
@@ -125,7 +125,7 @@ def test_toggling_fidelity_changes_the_source_and_restarts(dash):
 def test_the_score_section_populates(dash):
     dash.run()
     _ticks(dash, SCORE_EVERY * 3)
-    labels = dash.constants._score_labels
+    labels = dash.inspector._score_labels
     assert ("whole run", "settle time") in labels
     assert labels[("whole run", "max cart travel")].text() != ""
 
@@ -139,7 +139,7 @@ def test_a_score_function_that_raises_is_shown_not_fatal(dash, monkeypatch):
     dash.run()
     monkeypatch.setattr(dash, "loaded", replace(dash.loaded, score=boom))
     _ticks(dash, SCORE_EVERY * 2)
-    assert dash.constants._score_keys[0].startswith("score() raised")
+    assert dash.inspector._score_keys[0].startswith("score() raised")
 
 
 def test_the_3d_view_takes_samples_when_shown(dash, monkeypatch):
@@ -157,7 +157,7 @@ def test_the_3d_view_takes_samples_when_shown(dash, monkeypatch):
 def test_editing_a_constant_reaches_the_source(dash):
     dash.set_fidelity("hardware")
     dash.run()
-    dash.constants.changed.emit("drive.a_max", 1.0)
+    dash.inspector.changed.emit("drive.a_max", 1.0)
     _ticks(dash, 40)
     w = dash.buffer.window(0.0, dash.buffer.t_head)
     assert len(w["a_del"]) > 0
@@ -190,3 +190,27 @@ def test_the_run_ends_and_says_so(dash):
             break
     assert dash.source.done
     assert dash.transport.status.text() == "done"
+
+
+def test_the_body_is_rig_plots_inspector(dash):
+    assert dash.body.count() == 3
+    assert dash.body.widget(1) is dash.plots
+    assert dash.body.widget(2) is dash.inspector
+
+
+def test_the_plots_share_one_time_axis(dash):
+    p = dash.plots
+    for plot in (p.angles, p.cart, p.accel):
+        assert plot.getViewBox().linkedView(0) is p.torque.getViewBox()
+        assert not plot.getPlotItem().getAxis("bottom").isVisible()
+    p.torque.getViewBox().setXRange(1.0, 3.0, padding=0)
+    lo, hi = p.angles.getViewBox().viewRange()[0]
+    assert (lo, hi) == pytest.approx((1.0, 3.0))
+
+
+def test_the_timeline_shows_the_clock(dash):
+    dash.run()
+    _ticks(dash, 25)
+    assert dash.transport.clock.text() == (
+        f"{dash.play_head:.2f} / {dash.loaded.t_max:.2f} s"
+    )

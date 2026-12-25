@@ -93,13 +93,13 @@ def test_slider_mapping_round_trips_linear_and_log():
             assert from_frac(p, to_frac(p, v)) == pytest.approx(v)
 
 
-def test_card_hidden_until_an_experiment_declares_tunables(dash):
+def test_gains_tab_hidden_until_an_experiment_declares_tunables(dash):
     _pick(dash, "push_left_right")
     dash.run()
-    assert dash.tuning_card.isHidden()
+    assert not dash.inspector.isTabVisible(dash.gains_tab)
     _pick(dash, "tuning_demo")
     dash.run()
-    assert not dash.tuning_card.isHidden()
+    assert dash.inspector.isTabVisible(dash.gains_tab)
     assert list(dash.tuning.rows) == ["Shake.amp", "Shake.freq"]
 
 

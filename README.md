@@ -36,13 +36,14 @@ The top strip holds what you choose:
   Stop ends it and tells the running commands they were interrupted. Restart
   rebuilds the loaded experiment (fresh controllers) and runs it again.
 
-Below that: the mechanism in **2D | 3D**, a transport bar to pause, scrub and
-change playback speed, and four live plots (link angles, cart position,
-commanded vs delivered acceleration, motor torque). In Hardware mode a dashed
-trace in the same colour is the state estimate. The right column shows the
-experiment's start state, its live **Score** (whole run, then one block per
-controller segment), a readout of the active command, editable drive limits
-and the plant constants.
+Below that, side by side: the rig in **2D | 3D**, four live plots on one
+shared time axis (link angles, cart position, commanded vs delivered
+acceleration, motor torque), and an inspector with three tabs: **Score** (the
+experiment's note, then the whole run and one block per controller segment),
+**Live** (a readout of the active command and state) and **Parameters**
+(editable drive limits and the plant constants). In Hardware mode a dashed
+trace in the same colour is the state estimate. The timeline along the bottom
+pauses, scrubs and changes playback speed.
 
 ## What's yours to fill in
 
