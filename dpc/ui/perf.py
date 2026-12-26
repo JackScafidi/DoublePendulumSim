@@ -333,10 +333,12 @@ def _version(package: str) -> str:
         return "missing"
 
 
-def _gl_strings(view) -> list[str]:
+def _gl_strings(dash) -> list[str]:
     """Who draws the 3D view, asked of its own context."""
+    view = _view(dash)
     if view is None:
-        return ["3D view: no OpenGL"]
+        why = getattr(getattr(dash, "view3d", None), "gl_error", "")
+        return [f"3D view: no OpenGL. {why}".rstrip(" .")]
     try:
         view.makeCurrent()
         gl = QOpenGLContext.currentContext().functions()
@@ -361,7 +363,7 @@ def describe(dash) -> list[str]:
         f"screen {size.width()}x{size.height()} at {ratio:.0%}, "
         f"{screen.refreshRate():.0f} Hz; window {dash.width()}x{dash.height()}, "
         f"{surface}",
-        *_gl_strings(_view(dash)),
+        *_gl_strings(dash),
     ]
 
 

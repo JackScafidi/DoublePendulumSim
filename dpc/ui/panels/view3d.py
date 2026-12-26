@@ -94,6 +94,10 @@ def _gl_available() -> bool:
     return QOpenGLContext().create()
 
 
+def _reason(e: Exception) -> str:
+    return " ".join(f"{type(e).__name__}: {e}".split())[:160]
+
+
 def _import_gl():
     """pyqtgraph.opengl, with PyOpenGL's per-call error check switched off.
 
@@ -124,8 +128,8 @@ def _new_window(parent):
     from PySide6.QtOpenGL import QOpenGLWindow
 
     class RigWindow(GLViewMixin, QOpenGLWindow):
-        failed = Signal()
-        """OpenGL turned out not to work once there was a real context."""
+        failed = Signal(str)
+        """Why OpenGL turned out not to work once there was a real context."""
 
         broken = False
         hold = False
@@ -148,19 +152,19 @@ def _new_window(parent):
                 es2 = self.context().hasExtension(b"GL_ARB_ES2_compatibility")
                 program.program(es2_compat=es2)
                 GLLinePlotItem.getShaderProgram()
-            except Exception:  # noqa: BLE001  (any driver trouble: show the note)
-                self.fail()
+            except Exception as e:  # noqa: BLE001  (driver trouble: show the note)
+                self.fail(_reason(e))
 
         def paintEvent(self, event) -> None:
             super().paintEvent(event)
             if self.isExposed() and not self.isValid():
-                self.fail()  # no context at all, so initializeGL never ran
+                self.fail("no OpenGL context for the window")
 
-        def fail(self) -> None:
+        def fail(self, why: str) -> None:
             if not self.broken:
                 self.broken = True
                 self.items.clear()
-                self.failed.emit()
+                self.failed.emit(why)
 
         def mousePressEvent(self, event) -> None:
             # A widget gets the keyboard when clicked; a child window has to
@@ -212,15 +216,17 @@ class View3DPanel(QWidget):
         self._view = None
         self._container: QWidget | None = None
         self.gl_ok = _gl_available()
+        self.gl_error = "" if self.gl_ok else "no OpenGL context"
+        """Why gl_ok is False. Shown under the note and in `dpc-dash --perf`."""
         if self.gl_ok:
             # Missing PyOpenGL, an old driver, a shader that will not
             # compile: any of them should cost the 3D view, not the app.
             try:
                 self._build_items()
-            except Exception:  # noqa: BLE001
-                self.gl_ok = False
+            except Exception as e:  # noqa: BLE001
+                self.gl_ok, self.gl_error = False, _reason(e)
         if not self.gl_ok:
-            self._fall_back()
+            self._fall_back(self.gl_error)
 
     # -- public -----------------------------------------------------------
 
@@ -304,15 +310,16 @@ class View3DPanel(QWidget):
         self._container.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.layout().addWidget(self._container)
 
-    def _fall_back(self) -> None:
-        """Swap the view, if there is one, for a note."""
-        self.gl_ok = False
+    def _fall_back(self, why: str) -> None:
+        """Swap the view, if there is one, for a note that says why."""
+        self.gl_ok, self.gl_error = False, why
         self._view, self._items = None, {}
         if self._container is not None:
             self._container.hide()
             self._container.deleteLater()  # takes the GL window with it
             self._container = None
-        note = QLabel("The 3D view needs OpenGL, which is not available here")
+        note = QLabel(f"The 3D view needs OpenGL, which is not available here\n{why}")
+        note.setWordWrap(True)
         note.setObjectName("note")
         note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.layout().addWidget(note)
@@ -386,8 +393,8 @@ class View3DPanel(QWidget):
         if self.gl_ok and self._view is None:
             try:
                 self._open_view()
-            except Exception:  # noqa: BLE001
-                self._fall_back()
+            except Exception as e:  # noqa: BLE001
+                self._fall_back(_reason(e))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

@@ -10,6 +10,7 @@ control laws and the experiments that sequence them are yours to write.
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,ui]"
 dpc-dash            # the dashboard (or: python -m dpc.ui.app)
+dpc-dash --perf     # how fast it runs here, as a short report
 pytest -q           # tests
 ruff check dpc tests && ruff format --check dpc tests
 ```

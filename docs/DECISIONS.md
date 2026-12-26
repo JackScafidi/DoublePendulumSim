@@ -259,3 +259,45 @@ re-recorded: only the Hardware cases moved, Ideal is unchanged.
 
 33. **Hardware mode runs the controller at 250 Hz with 2 ms from measurement to motor; the board still ticks at 1 kHz.** `Fidelity.control_every` (4) and `delay_ticks` (2) replace the old 1 kHz, one-tick timing in #8. 250 Hz is the slow end of the 250 to 500 Hz laptop plan. Build experiments with `fidelity.control_params(p)` so `p.ctrl.ts` is the controller's own period (the dashboard does), and RunController refuses a law built for another dt.
     Pro: gains tuned here are tuned for the laptop loop, and moving the law onto the board is two numbers. Con: a steady rate, so the occasional 10 ms Windows stall isn't modelled.
+
+## Dashboard speed and the 3D freeze (Dec 2026)
+
+What went wrong, the numbers and the sources are in
+[PERFORMANCE.md](PERFORMANCE.md).
+
+34. **The 3D view is a native child window (`QOpenGLWindow`), not a `QOpenGLWidget`.**
+    Pro: plot repaints no longer drag the whole window through OpenGL, and a
+    2D-only session never opens it. Con: no widget can be drawn on top of the
+    3D view (menus and other windows are fine).
+
+35. **Vsync off for the 3D view, and PyOpenGL's per-call error check off.**
+    Pro: the window never waits for the display or the GPU between calls. Con:
+    it relies on the desktop to prevent tearing, and a bad GL call after
+    startup fails quietly.
+
+36. **Plots thinned to the lowest and highest sample per pixel.** Bins sit on
+    absolute time, so traces slide instead of shimmering, and no spike is lost.
+    Pro: the same picture from a tenth of the points. Con: the curves hold
+    thinned data; read raw samples from the buffer or a saved run.
+
+37. **Each 1.6 px trace is drawn as two 1 px lines.** Pro: Qt has a fast path
+    for those, about ten times cheaper. Con: custom paint code, traces very
+    slightly heavier, and it needs pyqtgraph 0.14 (what you already have).
+
+38. **The plot panel does its own repaints and axis ranges.** Pro: exactly one
+    window repaint a frame. Con: anything new on those four plots has to go
+    through `PlotPanel`, or it shows up a frame late.
+
+39. **The sim stays on the GUI thread, with 10 ms a frame to spend.** Pro: no
+    locks, the same results to the last bit, and your controllers stay plain
+    Python. Con: one `update()` call that takes 100 ms still holds the window
+    for 100 ms. A slow MPC plays in slow motion and the timeline says "falling
+    behind"; if that gets annoying, a separate process is the next step.
+
+40. **Kept pyqtgraph for 3D rather than moving to VTK, vispy or pygfx.** Pro: no
+    new dependency, and drawing the rig was never the slow part. Con: plain
+    shading only.
+
+41. **CI runs the dashboard on Windows too, with software OpenGL.** Pro: the
+    freeze showed up there and a repeat would as well. Con: a slower CI run,
+    and no real GPU, so it can't vouch for a graphics driver.
