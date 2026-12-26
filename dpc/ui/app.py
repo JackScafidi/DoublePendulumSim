@@ -7,6 +7,12 @@ what they are handed. You pick an experiment (dpc/experiments.py), a fidelity
 Layout: top bar; a splitter of rig view | plots | inspector; one timeline bar
 across the bottom.
 
+One frame is: advance the clock, step the simulation inside a time budget, hand
+each panel its data once, let Qt paint, and only then arm the timer for the
+next frame. However slow a frame gets, the mouse and keyboard have their turn
+before the following one. A frame in which nothing changed draws nothing.
+docs/PERFORMANCE.md has the reasons; `dpc-dash --perf` measures it.
+
 tick() is callable without the timer, so a test can drive the clock itself.
 """
 
@@ -15,7 +21,7 @@ import sys
 import time
 from types import SimpleNamespace
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -56,11 +62,32 @@ from dpc.ui.widgets import SegmentedControl
 FRAME_MS = 20
 """Repaint interval, 50 Hz."""
 
+GAP_MS = 4
+"""Least idle time between one frame's painting and the next frame. Qt paints
+before it looks at the mouse, so without a gap a slow frame starves the input:
+the plots keep moving in a window that ignores you."""
+
+SIM_BUDGET_S = 0.010
+"""Most time one frame may spend stepping the simulation. A controller too slow
+for real time (MPC, say) plays back in slow motion instead of freezing."""
+
+BEHIND_FRAMES = 10
+"""Frames in a row over budget before the timeline says so. One hiccup, like
+opening the 3D view, is not falling behind."""
+
+MAX_STEP_S = 0.1
+"""Longest wall-clock step one frame makes up for. A stall longer than this is
+skipped rather than caught up on."""
+
 WINDOW_S = 6.0
 """How much history the plots show."""
 
 SCORE_EVERY = 12
-"""Frames between score refreshes: about 4 Hz at FRAME_MS."""
+"""Fewest frames between score refreshes: about 4 Hz at FRAME_MS."""
+
+PAINTED = QEvent.Type(QEvent.registerEventType())
+"""Posted to ourselves below the priority of a repaint, so it arrives once the
+frame just handed out has been painted."""
 
 
 class Dashboard(QMainWindow):
@@ -87,6 +114,10 @@ class Dashboard(QMainWindow):
         self._t_wall = time.perf_counter()
         self._frames = 0
         self._scored_n = -1
+        self._score_due = SCORE_EVERY
+        self._drawn: tuple | None = None
+        """What the panels show, or None to draw the next frame regardless."""
+        self._over_budget = 0
         self.compare: CompareWindow | None = None
         """Opened on first use of Compare."""
 
@@ -96,7 +127,10 @@ class Dashboard(QMainWindow):
         self.experiments.set_running(False)
 
         self._timer = QTimer(self)
-        self._timer.timeout.connect(self.tick)
+        self._timer.setSingleShot(True)
+        # The default timer runs in 15.6 ms steps on Windows: 20 becomes 31.
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.timeout.connect(self._frame)
         self._timer.start(FRAME_MS)
 
     # -- assembly ---------------------------------------------------------
@@ -145,6 +179,7 @@ class Dashboard(QMainWindow):
 
         self.inspector = Inspector()
         self.inspector.changed.connect(self._on_constant_changed)
+        self.inspector.currentChanged.connect(lambda _: self._redraw())
 
         self.body = QSplitter(Qt.Orientation.Horizontal)
         self.body.setHandleWidth(T.SPLIT_W)
@@ -188,6 +223,7 @@ class Dashboard(QMainWindow):
         self.params = self.source.params
         self.plots.set_limits(self.params)
         self.inspector.set_params(self.params, self.source.substeps)
+        self._drawn = None
 
     def _on_experiment(self) -> None:
         exp = self.experiments.current
@@ -211,7 +247,7 @@ class Dashboard(QMainWindow):
 
     def _on_view(self, i: int) -> None:
         self.views.setCurrentIndex(i)
-        self._render()
+        self._redraw()
 
     def _on_play(self, on: bool) -> None:
         self.playing = on
@@ -275,7 +311,9 @@ class Dashboard(QMainWindow):
         self.plots.clear_traces()
         self.plots.set_limits(self.params)
         self.play_head = 0.0
+        self._drawn = None
         self._scored_n = -1
+        self._over_budget = 0
         self.inspector.set_score([])
         self._t_wall = time.perf_counter()
         self.transport.set_status("")
@@ -286,33 +324,54 @@ class Dashboard(QMainWindow):
 
     # -- the loop ---------------------------------------------------------
 
+    def _frame(self) -> None:
+        """What the timer calls: one tick, then PAINTED to arm the next."""
+        self._t_frame = time.perf_counter()
+        try:
+            self.tick()
+        finally:
+            priority = Qt.EventPriority.LowEventPriority.value - 1
+            QCoreApplication.postEvent(self, QEvent(PAINTED), priority)
+
+    def customEvent(self, event) -> None:
+        if event.type() == PAINTED:
+            spent = (time.perf_counter() - self._t_frame) * 1e3
+            self._timer.start(max(GAP_MS, round(FRAME_MS - spent)))
+
     def tick(self, dt: float | None = None) -> None:
         """One frame. `dt` defaults to the wall-clock interval since the last
-        frame; a test passes it to advance the clock deterministically."""
+        frame, and then the time budget applies; a test passes it to advance
+        the clock deterministically, however long that takes."""
         now = time.perf_counter()
+        budget = None
         if dt is None:
-            dt = now - self._t_wall
+            dt, budget = min(now - self._t_wall, MAX_STEP_S), SIM_BUDGET_S
         self._t_wall = now
 
         if self.loaded is not None and self.playing and not self.source.done:
             self.play_head = min(
                 self.play_head + dt * self.speed, self.buffer.t_head + 1.0
             )
-            got = self.source.poll(self.play_head)
-            for s in got:
-                self.buffer.append(s)
-            if len(got) >= self.source.max_ticks_per_poll:
-                self.transport.set_status(BEHIND)
-            elif self.source.done:
+            self.buffer.extend(self.source.poll(self.play_head, budget))
+            self._over_budget = self._over_budget + 1 if self.source.cut_short else 0
+            if self.source.done:
                 self.transport.set_status(DONE)
                 self.experiments.set_running(False, saveable=True)
                 self._update_score()
+            else:
+                behind = self._over_budget >= BEHIND_FRAMES
+                self.transport.set_status(BEHIND if behind else "")
 
         # Never draw ahead of what exists.
         self.play_head = min(self.play_head, self.buffer.t_head)
         self._frames += 1
-        if self._frames % SCORE_EVERY == 0:
+        if self._frames >= self._score_due:
+            t = time.perf_counter()
             self._update_score()
+            # A frame per ms it took keeps scoring near 5% of the time, however
+            # long the run gets.
+            cost_ms = (time.perf_counter() - t) * 1e3
+            self._score_due = self._frames + max(SCORE_EVERY, round(cost_ms))
         self._render()
 
     def _log(self) -> SimpleNamespace:
@@ -379,7 +438,16 @@ class Dashboard(QMainWindow):
         self.compare.show()
         self.compare.raise_()
 
+    def _redraw(self) -> None:
+        """Draw now, even if the time shown has not moved."""
+        self._drawn = None
+        self._render()
+
     def _render(self) -> None:
+        frame = (self.play_head, len(self.buffer))
+        if frame == self._drawn:
+            return
+        self._drawn = frame
         self.transport.set_cursor(self.play_head)
         s = self.buffer.at(self.play_head)
         # The 2D panel always gets the sample: it keeps the trail, and costs
@@ -390,7 +458,8 @@ class Dashboard(QMainWindow):
         self.plots.redraw(
             self.buffer.window(max(0.0, self.play_head - WINDOW_S), self.play_head)
         )
-        self._render_live(s)
+        if self.inspector.currentIndex() == self.inspector.live_tab:
+            self._render_live(s)
 
     def _render_live(self, s) -> None:
         """Fixed-width fields, so a live column does not jitter sideways."""
@@ -418,6 +487,10 @@ class Dashboard(QMainWindow):
 
 
 def main() -> int:
+    if "--perf" in sys.argv:
+        from dpc.ui import perf  # imports this module
+
+        return perf.main(sys.argv[1:])
     app = QApplication(sys.argv)
     win = Dashboard()
     win.show()

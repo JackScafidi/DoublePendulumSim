@@ -10,6 +10,8 @@ reached and no more. Pausing computes nothing, and a command sent mid-run lands
 on the next tick.
 """
 
+import math
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Protocol
@@ -30,7 +32,9 @@ class Source(Protocol):
     """Anything that can produce samples and accept commands."""
 
     def start(self, build: Callable[[], Cmd], s0: np.ndarray, t_end: float) -> None: ...
-    def poll(self, t_playback: float) -> list[Sample]: ...
+    def poll(
+        self, t_playback: float, budget_s: float | None = None
+    ) -> list[Sample]: ...
     def send(self, cmd: Command) -> None: ...
     def stop(self) -> None: ...
 
@@ -47,13 +51,12 @@ class SimSource:
         model: NumericModel,
         params: Params,
         substeps: int = 2,
-        max_ticks_per_poll: int = 20000,
         fidelity: Fidelity = IDEAL,
     ):
         self.loop = ClosedLoop(model, params, fidelity, substeps)
-        self.max_ticks_per_poll = max_ticks_per_poll
-        """Cap on ticks per poll, so a large clock jump cannot freeze a
-        repaint. Hitting it means playback fell behind, which the UI reports."""
+        self.cut_short = False
+        """Whether the last poll ran out of budget before t_playback, so
+        playback fell behind, which the UI reports."""
         self._build: Callable[[], Cmd] | None = None
         self._s0 = np.zeros(6)
         self._t_end = 0.0
@@ -153,12 +156,17 @@ class SimSource:
         else:
             raise ValueError(f"unknown command kind {cmd.kind!r}")
 
-    def poll(self, t_playback: float) -> list[Sample]:
-        """Every tick from the current head up to t_playback."""
+    def poll(self, t_playback: float, budget_s: float | None = None) -> list[Sample]:
+        """Every tick from the current head up to t_playback, or as many as fit
+        in `budget_s` of real time (at least one). Where a run is cut into
+        polls never changes its results, only when they arrive."""
         out: list[Sample] = []
         lp = self.loop
-        while not lp.done and len(out) < self.max_ticks_per_poll:
-            if lp.i * lp.ts > t_playback + 1e-12:
+        stop = math.inf if budget_s is None else time.perf_counter() + budget_s
+        self.cut_short = False
+        while not lp.done and lp.i * lp.ts <= t_playback + 1e-12:
+            if out and time.perf_counter() > stop:
+                self.cut_short = True
                 break
             k = lp.step()
             out.append(

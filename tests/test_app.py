@@ -1,4 +1,5 @@
 import os
+import time
 
 import pytest
 
@@ -12,7 +13,8 @@ from dpc.experiments import EXPERIMENTS  # noqa: E402
 from dpc.fidelity import PRESETS  # noqa: E402
 from dpc.model import ModelConfig  # noqa: E402
 from dpc.model import build as build_model  # noqa: E402
-from dpc.ui.app import SCORE_EVERY, Dashboard  # noqa: E402
+from dpc.ui.app import BEHIND_FRAMES, GAP_MS, SCORE_EVERY, Dashboard  # noqa: E402
+from dpc.ui.panels.controls import BEHIND  # noqa: E402
 
 M = build_model(ModelConfig())
 
@@ -251,3 +253,40 @@ def test_a_saved_run_shows_up_ticked_in_compare(dash, tmp_path, monkeypatch):
     assert win.table.columnCount() == 3
     assert win.table.item(0, 0).text().startswith("settle time")
     assert runs.load(second).fidelity == "hardware"
+
+
+def test_a_slow_controller_plays_slowly_instead_of_freezing(dash, monkeypatch):
+    dash.run()
+    step = dash.source.loop.step
+    monkeypatch.setattr(dash.source.loop, "step", lambda: time.sleep(0.004) or step())
+    for _ in range(BEHIND_FRAMES + 1):
+        dash._t_wall = time.perf_counter() - 0.05  # 50 ticks due, 200 ms of work
+        n = len(dash.buffer)
+        dash.tick()
+        assert 1 <= len(dash.buffer) - n <= 5
+    assert dash.transport.status.text() == BEHIND
+    monkeypatch.undo()
+    dash.tick()
+    assert dash.transport.status.text() == ""
+
+
+def test_the_next_frame_waits_until_this_one_is_painted(dash, qapp):
+    """The timer is armed by an event that sorts behind every repaint."""
+    dash._frame()
+    assert not dash._timer.isActive()
+    qapp.sendPostedEvents(dash)
+    assert dash._timer.isActive()
+    assert dash._timer.interval() >= GAP_MS
+    dash._timer.stop()
+
+
+def test_live_text_updates_only_while_its_tab_is_open(dash, monkeypatch):
+    calls = []
+    monkeypatch.setattr(dash.inspector, "set_live", calls.append)
+    dash.run()
+    _ticks(dash, 5)
+    assert not calls
+    dash.inspector.setCurrentIndex(dash.inspector.live_tab)
+    assert len(calls) == 1  # at once, not on the next frame
+    _ticks(dash, 5)
+    assert len(calls) == 6

@@ -105,9 +105,24 @@ def test_stop_ends_the_run():
 
 
 def test_a_poll_is_bounded_so_the_ui_cannot_freeze():
-    src = _src(max_ticks_per_poll=50)
+    """Out of time, it hands over what it has and says it was cut short."""
+    src = _src()
     _go(src)
-    assert len(src.poll(4.0)) == 50
+    assert len(src.poll(4.0, budget_s=0.0)) == 1
+    assert src.cut_short
+    src.poll(0.1)
+    assert not src.cut_short
+
+
+def test_a_budget_changes_when_samples_come_never_what_they_are():
+    whole, pieces = _src(), _src()
+    _go(whole, t_end=0.2)
+    _go(pieces, t_end=0.2)
+    want, got = whole.poll(1.0), []
+    while not pieces.done:
+        got += pieces.poll(1.0, budget_s=0.0)
+    assert [s.t for s in got] == [s.t for s in want]
+    assert np.array_equal([s.truth for s in got], [s.truth for s in want])
 
 
 def test_substeps_default_is_the_dashboard_value_not_the_library_one():

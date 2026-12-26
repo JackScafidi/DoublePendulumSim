@@ -182,6 +182,7 @@ class Inspector(QTabWidget):
         self._v.addStretch(1)
 
         self._v = self._page("Live")
+        self.live_tab = self.count() - 1
         self._live_box = self._box()
         self._v.addStretch(1)
 
