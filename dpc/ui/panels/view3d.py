@@ -4,23 +4,43 @@ Like the 2D animation this is a projection from state to pixels and computes
 no physics. The pose math lives in dpc.geometry so it can be tested without
 Qt; this file only owns the GL items and the camera.
 
+The view is a native child window (QOpenGLWindow), not a QOpenGLWidget. A
+QOpenGLWidget anywhere in a window makes Qt composite the whole window with
+OpenGL, so every plot repaint cost a full composition and a buffer swap on the
+GUI thread, and on a real display each swap can wait for vsync. As a child
+window only the 3D picture swaps, and the dashboard stays an ordinary raster
+window. The GL window is created the first time the panel is shown, so a
+session that stays in 2D never pays for it.
+
+Meshes go to the GPU once. A sample only changes three transforms and the
+trail, and asks for one repaint; a sample that changes nothing asks for none.
+
 OpenGL is not available everywhere -- CI and headless machines have none --
-so the GL widget is built defensively. Without it the panel shows a note,
-`gl_ok` is False and show_sample/clear do nothing.
+so all of this is built defensively. Without it the panel shows a note,
+`gl_ok` is False and show_sample/clear do nothing. `gl_ok` can also turn
+False when the view is first shown, if the driver fails only then.
 
 Interface the dashboard relies on:
     View3DPanel(parent=None)
     .show_sample(sample: Sample | None, p: Params) -> None
     .clear() -> None
     .set_geometry(geom: RigGeometry) -> None
+    .view: the GL window, or None until it is first shown
 """
 
 import math
+import sys
 from collections import deque
 
 import numpy as np
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QMatrix4x4, QOpenGLContext, QVector3D
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QMatrix4x4,
+    QOpenGLContext,
+    QSurfaceFormat,
+    QVector3D,
+)
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from dpc.geometry import RigGeometry, part_meshes, poses, tip
@@ -74,6 +94,98 @@ def _gl_available() -> bool:
     return QOpenGLContext().create()
 
 
+def _import_gl():
+    """pyqtgraph.opengl, with PyOpenGL's per-call error check switched off.
+
+    That check is a glGetError after every single GL call, which makes some
+    drivers wait for the GPU. The flag only counts, and only may be set, before
+    OpenGL.GL is first imported. Shader compile and link failures are still
+    raised: PyOpenGL reads those from the shader itself.
+    """
+    import OpenGL
+
+    if "OpenGL.GL" not in sys.modules:
+        OpenGL.ERROR_CHECKING = False
+    import pyqtgraph.opengl as gl
+
+    return gl
+
+
+def _new_window(parent):
+    """A pyqtgraph 3D view that is a QOpenGLWindow. Built in a function
+    because the base classes only import where OpenGL is installed.
+
+    `parent` is the dashboard's own QWindow. Naming it here hands ownership to
+    Qt; left to Python, the window can be freed before the container that
+    embeds it, and Qt then crashes while closing.
+    """
+    from pyqtgraph.opengl import GLLinePlotItem, shaders
+    from pyqtgraph.opengl.GLViewWidget import GLViewMixin
+    from PySide6.QtOpenGL import QOpenGLWindow
+
+    class RigWindow(GLViewMixin, QOpenGLWindow):
+        failed = Signal()
+        """OpenGL turned out not to work once there was a real context."""
+
+        broken = False
+        hold = False
+        """While True, update() does nothing. Every pyqtgraph setter asks for
+        a repaint; the panel holds them and asks once."""
+
+        def update(self) -> None:
+            if not self.hold:
+                super().update()
+
+        def initializeGL(self) -> None:
+            try:
+                # pyqtgraph caches compiled programs per process, but they
+                # belong to one context: drop those of an earlier window.
+                program = shaders.getShaderProgram(SHADER)
+                program.prog = GLLinePlotItem._shaderProgram = None
+                super().initializeGL()
+                # Compile now. In paintGL pyqtgraph would swallow a failure
+                # and print it again every frame.
+                es2 = self.context().hasExtension(b"GL_ARB_ES2_compatibility")
+                program.program(es2_compat=es2)
+                GLLinePlotItem.getShaderProgram()
+            except Exception:  # noqa: BLE001  (any driver trouble: show the note)
+                self.fail()
+
+        def paintEvent(self, event) -> None:
+            super().paintEvent(event)
+            if self.isExposed() and not self.isValid():
+                self.fail()  # no context at all, so initializeGL never ran
+
+        def fail(self) -> None:
+            if not self.broken:
+                self.broken = True
+                self.items.clear()
+                self.failed.emit()
+
+        def mousePressEvent(self, event) -> None:
+            # A widget gets the keyboard when clicked; a child window has to
+            # ask, and the arrow keys need it.
+            self.requestActivate()
+            super().mousePressEvent(event)
+
+        def focusOutEvent(self, event) -> None:
+            # A held arrow key's release goes to whoever has the focus next,
+            # and the view would orbit for ever.
+            self.keysPressed.clear()
+            self.evalKeyState()
+            super().focusOutEvent(event)
+
+    view = RigWindow(QOpenGLWindow.UpdateBehavior.NoPartialUpdate, parent)
+    fmt = QSurfaceFormat.defaultFormat()
+    fmt.setDepthBufferSize(24)
+    # Do not wait for vsync: the swap runs on the GUI thread, and the desktop
+    # compositor already keeps a window from tearing.
+    fmt.setSwapInterval(0)
+    view.setFormat(fmt)
+    view.setBackgroundColor(QColor(T.PANEL))
+    return view
+
+
 def state_of(s: Sample) -> tuple[float, float, float]:
     """(x, th1, th2): truth when we have it, the step counter and encoders
     otherwise -- the same fallback as the 2D view."""
@@ -91,29 +203,31 @@ class View3DPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self._trail: deque[np.ndarray] = deque(maxlen=TRAIL_LEN)
+        self._state: tuple[float, float, float] | None = None
+        """What is drawn; None is the rig at rest with no trail."""
         self._items: dict = {}
         self._auto = True
         self._geom = RigGeometry.from_params(Params())
         self._half_x = 0.0
         self._view = None
-        self.gl_ok = False
-        if _gl_available():
-            try:
-                self._build()
-                self.gl_ok = True
+        self._container: QWidget | None = None
+        self.gl_ok = _gl_available()
+        if self.gl_ok:
             # Missing PyOpenGL, an old driver, a shader that will not
             # compile: any of them should cost the 3D view, not the app.
+            try:
+                self._build_items()
             except Exception:  # noqa: BLE001
-                self._view, self._items = None, {}
-        if self.gl_ok:
-            lay.addWidget(self._view)
-        else:
-            note = QLabel("The 3D view needs OpenGL, which is not available here")
-            note.setObjectName("note")
-            note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lay.addWidget(note)
+                self.gl_ok = False
+        if not self.gl_ok:
+            self._fall_back()
 
     # -- public -----------------------------------------------------------
+
+    @property
+    def view(self):
+        """The GL window, or None before the first show or without GL."""
+        return self._view
 
     def show_sample(self, sample: Sample | None, p: Params) -> None:
         if not self.gl_ok:
@@ -122,18 +236,16 @@ class View3DPanel(QWidget):
         if self._auto and self._dims != (n.rail_len, n.l1, n.l2, n.cart_len):
             self._set(RigGeometry.from_params(p))
         if sample is None:
-            self._reset()
+            self.clear()
             return
         state = state_of(sample)
-        self._pose(state)
-        self._trail.append(tip(state, self._geom)[:3])
-        trail = self._items["trail"]
-        if len(self._trail) > 1:
-            trail.setData(pos=np.array(self._trail))
-            trail.setVisible(True)
+        if state != self._state:
+            self._state = state
+            self._trail.append(tip(state, self._geom)[:3])
+            self._draw()
 
     def clear(self) -> None:
-        if self.gl_ok:
+        if self.gl_ok and self._state is not None:
             self._reset()
 
     def set_geometry(self, geom: RigGeometry) -> None:
@@ -145,8 +257,11 @@ class View3DPanel(QWidget):
             self._geom = geom
 
     def render_image(self, w: int = 800, h: int = 450):
-        """RGBA array of the current view, or None without GL."""
-        return self._view.renderToArray((w, h)) if self.gl_ok else None
+        """BGRA array of the current view, or None without GL or before the
+        view was first shown."""
+        if self._view is None or not self._view.isValid():
+            return None
+        return self._view.renderToArray((w, h))
 
     # -- GL ---------------------------------------------------------------
 
@@ -155,8 +270,10 @@ class View3DPanel(QWidget):
         g = self._geom
         return g.rail_len, g.l1, g.l2, g.cart_size[0]
 
-    def _build(self) -> None:
-        import pyqtgraph.opengl as gl
+    def _build_items(self) -> None:
+        """Everything that needs no context: imports, meshes, normals. Doing
+        it at startup keeps the first switch to 3D short."""
+        gl = _import_gl()
         from pyqtgraph.opengl import shaders
 
         if SHADER not in shaders.ShaderProgram.names:
@@ -164,8 +281,6 @@ class View3DPanel(QWidget):
             shaders.ShaderProgram(
                 SHADER, [shaded.shaders[0], shaders.FragmentShader(_LIGHT_FRAG)]
             )
-        self._view = gl.GLViewWidget()
-        self._view.setBackgroundColor(QColor(T.PANEL))
         self._items["grid"] = gl.GLGridItem(color=QColor(T.BORDER_STRONG))
         self._items["trail"] = gl.GLLinePlotItem(
             pos=np.zeros((2, 3)),
@@ -174,18 +289,43 @@ class View3DPanel(QWidget):
             color=_rgba(T.TH2, T.TRAIL_ALPHA / 255),
             glOptions="translucent",
         )
+        self._set(self._geom)
+
+    def _open_view(self) -> None:
+        """Create the GL window and hand it the items built so far."""
+        self._view = _new_window(self.window().windowHandle())
+        # Queued: it fires inside the window's own paint event, and falling
+        # back deletes the window.
+        self._view.failed.connect(self._fall_back, Qt.ConnectionType.QueuedConnection)
         for item in self._items.values():
             self._view.addItem(item)
-        self._set(self._geom)
+        self._aim()
+        self._container = QWidget.createWindowContainer(self._view, self)
+        self._container.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.layout().addWidget(self._container)
+
+    def _fall_back(self) -> None:
+        """Swap the view, if there is one, for a note."""
+        self.gl_ok = False
+        self._view, self._items = None, {}
+        if self._container is not None:
+            self._container.hide()
+            self._container.deleteLater()  # takes the GL window with it
+            self._container = None
+        note = QLabel("The 3D view needs OpenGL, which is not available here")
+        note.setObjectName("note")
+        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.layout().addWidget(note)
 
     def _set(self, geom: RigGeometry) -> None:
         """Rebuild the part meshes, ground grid and camera for `geom`."""
-        import pyqtgraph.opengl as gl
+        gl = _import_gl()
 
         self._geom = geom
         for name in PART_COLOUR:
-            if name in self._items:
-                self._view.removeItem(self._items.pop(name))
+            old = self._items.pop(name, None)
+            if old is not None and self._view is not None:
+                self._view.removeItem(old)
         meshes = part_meshes(geom)
         # Half-width of everything fixed to the ground (rail, and the base when
         # CAD is loaded): a real rail is longer than its travel.
@@ -195,14 +335,17 @@ class View3DPanel(QWidget):
             if k in meshes
         )
         for name, (v, f) in meshes.items():
+            data = gl.MeshData(vertexes=v, faces=f)
+            data.faceNormals(indexed="faces")  # cached, so not in the first paint
             item = gl.GLMeshItem(
-                meshdata=gl.MeshData(vertexes=v, faces=f),
+                meshdata=data,
                 color=_rgba(PART_COLOUR[name]),
                 shader=SHADER,
                 smooth=False,
             )
-            self._view.addItem(item)
             self._items[name] = item
+            if self._view is not None:
+                self._view.addItem(item)
 
         reach = geom.l1 + geom.l2
         span = max(geom.rail_len + geom.cart_size[0], 2 * reach) + 0.2
@@ -210,14 +353,19 @@ class View3DPanel(QWidget):
         grid.setSize(span, span * 0.6)
         grid.setSpacing(0.1, 0.1)
         grid.resetTransform()
-        pivot_z = geom.cart_z + geom.pivot[1]
-        grid.translate(0.0, 0.0, pivot_z - reach - GROUND_GAP)
+        grid.translate(0.0, 0.0, geom.cart_z + geom.pivot[1] - reach - GROUND_GAP)
 
-        self._view.setCameraPosition(
-            pos=QVector3D(0.0, 0.0, pivot_z), elevation=14, azimuth=-72
-        )
-        self._frame()
+        self._aim()
         self._reset()
+
+    def _aim(self) -> None:
+        """Put the camera at its home angle, looking at the cart joint."""
+        if self._view is not None:
+            pivot_z = self._geom.cart_z + self._geom.pivot[1]
+            self._view.setCameraPosition(
+                pos=QVector3D(0.0, 0.0, pivot_z), elevation=14, azimuth=-72
+            )
+            self._frame()
 
     def _frame(self) -> None:
         """Pull the camera back until the whole rail AND the full reach of the
@@ -227,22 +375,42 @@ class View3DPanel(QWidget):
         reach = g.l1 + g.l2
         half_w = max(self._half_x, 0.5 * (g.rail_len + g.cart_size[0])) + 0.05
         half_h = reach + 0.08
-        w, h = max(self._view.width(), 1), max(self._view.height(), 1)
+        w, h = max(self.width(), 1), max(self.height(), 1)
         t = math.tan(math.radians(self._view.opts["fov"]) / 2)
         # 1.35, not 1.0: the near end of the rail is closer to the camera and
         # perspective makes it wider than half_w on screen.
         self._view.setCameraPosition(distance=max(half_w, half_h * w / h) / t * 1.35)
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self.gl_ok and self._view is None:
+            try:
+                self._open_view()
+            except Exception:  # noqa: BLE001
+                self._fall_back()
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        if self.gl_ok:
+        if self._view is not None:
             self._frame()
 
     def _reset(self) -> None:
+        self._state = None
         self._trail.clear()
-        self._items["trail"].setVisible(False)
-        self._pose(_REST)
+        self._draw()
 
-    def _pose(self, state) -> None:
-        for name, m in poses(state, self._geom).items():
+    def _draw(self) -> None:
+        """Move the items to the current state, then ask for one repaint. A
+        hidden view needs none: showing it paints it whole."""
+        if self._view is not None:
+            self._view.hold = True
+        for name, m in poses(self._state or _REST, self._geom).items():
             self._items[name].setTransform(QMatrix4x4(*m.ravel()))
+        trail = self._items["trail"]
+        trail.setVisible(len(self._trail) > 1)
+        if len(self._trail) > 1:
+            trail.setData(pos=np.array(self._trail))
+        if self._view is not None:
+            self._view.hold = False
+            if self.isVisible():
+                self._view.update()

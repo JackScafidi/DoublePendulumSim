@@ -164,3 +164,151 @@ def test_panel_draws_a_sample(panel):
     panel.set_geometry(G)
     panel.set_geometry(CAD)
     panel.clear()
+
+
+# -- panel, with the GL parts standing in or real -------------------------------
+
+
+def _sample(x=0.1, th1=0.2, th2=-0.3):
+    from dpc.ui.sample import Sample
+
+    truth = np.array([x, th1, th2, 0.0, 0.0, 0.0])
+    return Sample(0.0, th1, th2, x, 0, 0, 0, 0, "test", False, False, truth=truth)
+
+
+@pytest.fixture
+def view3d(panel):
+    """The module, with OpenGL claimed to work even where it does not. Items
+    and meshes need no context, so everything up to painting is testable."""
+    pytest.importorskip("OpenGL.GL", exc_type=ImportError)
+    pytest.importorskip("PySide6.QtOpenGL", exc_type=ImportError)
+    from dpc.ui.panels import view3d
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(view3d, "_gl_available", lambda: True)
+        yield view3d
+
+
+@pytest.fixture
+def fake_window(view3d, monkeypatch):
+    """Stands in for the GL window and counts the repaints asked of it."""
+    from pyqtgraph.opengl.GLViewWidget import GLViewMixin
+    from PySide6.QtCore import Signal
+    from PySide6.QtGui import QWindow
+
+    class Window(GLViewMixin, QWindow):
+        failed = Signal()
+        hold = False
+        asked = 0
+
+        def isValid(self):
+            return False
+
+        def update(self):
+            self.asked += not self.hold
+
+    monkeypatch.setattr(view3d, "_new_window", lambda parent: Window(parent))
+
+
+def test_the_window_is_built_on_first_show_with_the_last_sample(view3d, fake_window):
+    p = view3d.View3DPanel()
+    p.show_sample(_sample(0.0), Params())
+    p.show_sample(_sample(0.3), Params())
+    assert p.gl_ok and p.view is None and p.render_image() is None
+    p.show()
+    assert set(p.view.items) == set(p._items.values())
+    assert p._items["cart"].transform().column(3).x() == pytest.approx(0.3)
+    assert p._items["trail"].visible()
+    first = p.view
+    p.hide()
+    p.show()
+    assert p.view is first
+    p.deleteLater()
+
+
+def test_one_repaint_per_change_and_none_without_one(view3d, fake_window):
+    p = view3d.View3DPanel()
+    p.show()
+
+    def asked(*samples):
+        before = p.view.asked
+        for s in samples:
+            p.show_sample(s, Params())
+        return p.view.asked - before
+
+    assert asked(None, None) == 0
+    assert asked(_sample(0.1)) == 1
+    assert asked(_sample(0.2)) == 1
+    assert asked(_sample(0.2), _sample(0.2)) == 0
+    assert asked(None, None) == 1
+    p.hide()
+    assert asked(_sample(0.3)) == 0
+    p.deleteLater()
+
+
+def test_a_window_that_cannot_be_built_leaves_the_note(view3d, monkeypatch):
+    from PySide6.QtWidgets import QLabel
+
+    def boom(parent):
+        raise RuntimeError("no driver")
+
+    monkeypatch.setattr(view3d, "_new_window", boom)
+    p = view3d.View3DPanel()
+    p.show()
+    assert p.gl_ok is False and p.view is None
+    assert "OpenGL" in p.findChild(QLabel).text()
+    p.show_sample(_sample(), Params())
+    p.set_geometry(G)
+    p.deleteLater()
+
+
+def test_a_driver_that_fails_later_leaves_the_note(view3d, fake_window):
+    from PySide6.QtWidgets import QApplication, QLabel
+
+    p = view3d.View3DPanel()
+    p.show()
+    p.view.failed.emit()
+    QApplication.processEvents()
+    assert p.gl_ok is False and p.view is None
+    assert "OpenGL" in p.findChild(QLabel).text()
+    p.show_sample(_sample(), Params())
+    p.deleteLater()
+
+
+def test_losing_the_focus_stops_a_held_arrow_key(view3d):
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QFocusEvent, QKeyEvent
+
+    v = view3d._new_window(None)
+    key = Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier
+    v.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, *key))
+    assert v.keyTimer.isActive()
+    v.focusOutEvent(QFocusEvent(QEvent.Type.FocusOut))
+    assert not v.keyTimer.isActive()
+
+
+def test_with_real_gl_the_dashboard_window_stays_raster(panel):
+    """Only the 3D view may swap: an OpenGL surface on the top-level window
+    means Qt composites the whole dashboard again on every repaint."""
+    if not panel.gl_ok:
+        pytest.skip("no OpenGL here")
+    from PySide6.QtGui import QSurface
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QStackedWidget, QWidget
+
+    from dpc.ui.panels.view3d import View3DPanel
+
+    stack, p = QStackedWidget(), View3DPanel()
+    stack.addWidget(QWidget())
+    stack.addWidget(p)
+    stack.show()
+    handle = int(stack.winId())
+    p.show_sample(_sample(), Params())
+    stack.setCurrentIndex(1)
+    QTest.qWait(300)
+    assert int(stack.winId()) == handle
+    assert stack.windowHandle().surfaceType() == QSurface.SurfaceType.RasterSurface
+    assert p.view.format().swapInterval() == 0
+    assert np.ptp(p.render_image(200, 120)[..., :3]) > 100
+    stack.close()
+    stack.deleteLater()
