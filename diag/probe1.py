@@ -26,7 +26,7 @@ def wrap(o,n,l):
         finally: T[l].append((time.perf_counter()-t)*1e3)
     setattr(o,n,g)
 wrap(SimSource,'poll','  physics poll'); wrap(plots.PlotPanel,'redraw','  plots.redraw'); wrap(A.Dashboard,'_update_score','  score')
-wrap(animation.AnimationPanel,'paintEvent','  paint 2D'); wrap(plots._Plot,'paintEvent','  paint plot'); wrap(gl.GLViewWidget,'paintGL','  paintGL')
+wrap(animation.AnimationPanel,'paintEvent','  paint 2D'); wrap(plots._Plot,'paintEvent','  paint plot'); hasattr(view3d.View3DPanel,'view') or wrap(gl.GLViewWidget,'paintGL','  paintGL')
 wrap(A.Dashboard,'tick','TICK')
 oe=A.Dashboard.event
 def ev(s,e):
@@ -81,7 +81,7 @@ def reset():
 import dpc.experiments as X
 ctx=QOpenGLContext(); ctx.create()
 sys.stdout.reconfigure(encoding="utf-8")
-print('VARIANT',sorted(var),'gl_ok',w.view3d.gl_ok,'dpr',w.devicePixelRatioF(),'surface',w.windowHandle().surfaceType())
+print('VARIANT',os.environ.get('TREE',''),,sorted(var),'gl_ok',w.view3d.gl_ok,'dpr',w.devicePixelRatioF(),'surface',w.windowHandle().surfaceType())
 w.experiments.experiment.setCurrentIndex(list(X.EXPERIMENTS).index(exp)); w.set_fidelity(fid)
 w.speed=1.0
 def run2(): reset(); w.run()
