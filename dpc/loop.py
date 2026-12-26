@@ -6,12 +6,16 @@ apart. Per tick:
 
     1. measure      sensors.measure     angles (+noise, +quantisation), step count
     2. estimate     estimation.*        measurement -> x_hat
-    3. decide       commands.Scheduler  your experiment sets rig.u from x_hat
+    3. decide       commands.Scheduler  your experiment sets rig.u from x_hat,
+                                        every fidelity.control_every-th tick
     4. delay        a FIFO              hardware toggle: the command lands late
     5. actuate      motor.step          hardware toggle: jerk/accel/speed limits
     6. integrate    rk4 x substeps      the plant, with the end stops
 
-Two clocks. The controller runs at ts; the plant integrates at ts/substeps.
+Three clocks. The board (sensors, estimator, motor) ticks at ts; the plant
+integrates at ts/substeps; the controller runs at ts * control_every, which is
+slower than the board when it lives on the laptop. Its command is held between
+updates.
 The motor's delivered acceleration is held across the substeps, which is what
 the hardware does: the step-rate timer is reloaded once per tick.
 """
@@ -114,7 +118,8 @@ class ClosedLoop:
         self.est.reset()
         self.rng = np.random.default_rng(self.fidelity.seed)
         self.fifo: deque[float] = deque([0.0] * self.fidelity.delay_ticks)
-        self.rig = Rig(p, p.ctrl.ts)
+        cp = self.fidelity.control_params(p)
+        self.rig = Rig(cp, cp.ctrl.ts)
         self._sched = Scheduler(root)
         self.i = 0
         self.t_end = t_end
@@ -146,8 +151,9 @@ class ClosedLoop:
         x_hat = self.est.update(m, self.s)
 
         rig = self.rig
-        rig._begin_tick(t, x_hat, m)
-        self._sched.tick(rig)
+        if self.i % self.fidelity.control_every == 0:
+            rig._begin_tick(t, x_hat, m)
+            self._sched.tick(rig)
         u_cmd = rig.u
 
         self.fifo.append(u_cmd)

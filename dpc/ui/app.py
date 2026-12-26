@@ -242,7 +242,11 @@ class Dashboard(QMainWindow):
             self.source.tuned.clear()  # tuned values belong to one experiment
         self.loaded = exp
         self.source.params = self.params
-        self.source.start(lambda: exp.build(self.source.params), exp.start, exp.t_max)
+        self.source.start(
+            lambda: exp.build(self.source.fidelity.control_params(self.source.params)),
+            exp.start,
+            exp.t_max,
+        )
         self.t_end = exp.t_max
         self.transport.set_range(exp.t_max)
         self._reset_view()

@@ -119,5 +119,6 @@ Hardware golden runs changed.
 
 - The CAD counts printed parts as solid, so the cart and hubs read heavy.
   Weigh the real parts and update `params.py`.
-- Sensor noise (2e-4 rad) and the one-tick delay are still placeholders.
+- Sensor noise (2e-4 rad) and the laptop timing (250 Hz, 2 ms) are estimates
+  until measured on the bench.
 - Have someone qualified look over the hardware before it runs.

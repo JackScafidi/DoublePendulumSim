@@ -5,10 +5,11 @@ Two presets, chosen by the toggle in the dashboard:
     IDEAL     -- the controller sees the true state, every command is delivered
                  exactly, and nothing is late. Use it to check that a control
                  law is right before asking whether it is robust.
-    HARDWARE  -- the controller sees quantised, noisy encoder angles and a
-                 step-counted cart position, its state comes from an estimator,
-                 its command passes through the stepper's jerk, acceleration
-                 and speed limits, and it lands a tick late.
+    HARDWARE  -- the controller sees quantised, noisy encoder angles and cart
+                 position, its state comes from an estimator, its command
+                 passes through the stepper's jerk, acceleration and speed
+                 limits, and it runs at the laptop's rate: 250 Hz, with each
+                 command landing 2 ms after the measurement it answers.
 
 Every field is a separate switch, so a test or an experiment can turn on one
 effect at a time and see exactly what it costs. The plant itself -- the
@@ -67,9 +68,14 @@ class Fidelity:
     way: they are part of the plant, not the motor."""
 
     delay_ticks: int = 0
-    """Whole control periods between computing a command and the motor seeing
-    it. One tick is the usual cost of "read sensors, compute, write at the next
-    timer interrupt" firmware."""
+    """Board ticks between a measurement and the motor seeing the command that
+    answers it. One tick is the usual cost of "read sensors, compute, write at
+    the next timer interrupt" firmware; a laptop over USB costs more."""
+
+    control_every: int = 1
+    """Board ticks per controller update. The board measures, estimates and
+    steps the motor every tick; the controller runs on every control_every-th
+    one and its command is held in between. 1 means the law runs on the board."""
 
     ts: float | None = None
     """s. Control period override. None uses Params.ctrl.ts."""
@@ -103,9 +109,25 @@ class Fidelity:
             out = replace(out, ctrl=replace(out.ctrl, ts=self.ts))
         return out
 
+    def control_params(self, p: Params) -> Params:
+        """The parameter set to build an experiment with: p with ctrl.ts set to
+        the controller's own period, so PID(dt=p.ctrl.ts) gets the right dt."""
+        ts = (p.ctrl.ts if self.ts is None else self.ts) * self.control_every
+        return replace(p, ctrl=replace(p.ctrl, ts=ts))
 
-def hardware(s: Sensors, name: str = "hardware") -> Fidelity:
-    """The Hardware preset for a given set of sensors."""
+
+def hardware(
+    s: Sensors,
+    name: str = "hardware",
+    control_every: int = 4,
+    delay_ticks: int = 2,
+) -> Fidelity:
+    """The Hardware preset for a given set of sensors.
+
+    The timing defaults are the laptop over USB: 250 Hz, the slow end of the
+    250 to 500 Hz plan, and 2 ms from measurement to motor. For a law running on
+    the board, pass control_every=1, delay_ticks=1.
+    """
     return Fidelity(
         name=name,
         estimator="finite_difference",
@@ -114,7 +136,8 @@ def hardware(s: Sensors, name: str = "hardware") -> Fidelity:
         x_cpr=s.x_cpr,
         angle_noise_std=s.angle_noise_std,
         motor_limits=True,
-        delay_ticks=1,
+        delay_ticks=delay_ticks,
+        control_every=control_every,
     )
 
 
@@ -122,7 +145,10 @@ IDEAL = Fidelity()
 
 HARDWARE = hardware(Sensors())
 
-LEGACY_HARDWARE = hardware(LEGACY_SENSORS, "hardware_legacy")
-"""Pre-proposal sensors. Not in PRESETS, so the dashboard toggle stays two-way."""
+LEGACY_HARDWARE = hardware(
+    LEGACY_SENSORS, "hardware_legacy", control_every=1, delay_ticks=1
+)
+"""Pre-proposal sensors and a law on the board. Not in PRESETS, so the dashboard
+toggle stays two-way."""
 
 PRESETS: dict[str, Fidelity] = {f.name: f for f in (IDEAL, HARDWARE)}
