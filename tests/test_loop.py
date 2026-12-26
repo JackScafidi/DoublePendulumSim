@@ -34,7 +34,7 @@ def test_ideal_hands_the_controller_the_true_state():
 
 
 def test_hardware_estimate_differs_from_truth_but_tracks_it():
-    spy = Spy(P.ctrl.ts)
+    spy = Spy(HARDWARE.control_params(P).ctrl.ts)
     log = run(
         M, NUDGED, RunController(spy), P, t_end=0.2, substeps=2, fidelity=HARDWARE
     )
@@ -48,6 +48,39 @@ def test_delay_lands_the_command_late():
     log = run(M, NUDGED, Hold(1.0), P, t_end=0.01, fidelity=f, substeps=1)
     assert np.all(log.u_applied[:3] == 0.0)
     assert np.all(log.u_applied[3:] == 1.0)
+
+
+def test_control_every_runs_the_law_slower_and_holds_its_command():
+    class Ramp(Spy):
+        def update(self, t, x, ref):
+            super().update(t, x, ref)
+            return float(len(self.xs))
+
+    f = Fidelity(control_every=4)
+    law = Ramp(f.control_params(P).ctrl.ts)
+    log = run(M, NUDGED, RunController(law), P, t_end=0.011, fidelity=f, substeps=1)
+    assert law.dt == pytest.approx(4e-3)
+    assert log.u_cmd.tolist() == [1.0] * 4 + [2.0] * 4 + [3.0] * 4
+    assert np.allclose(np.array(law.xs), log.s[::4])
+
+
+def test_command_durations_hold_at_the_laptop_rate():
+    log = run(
+        M,
+        NUDGED,
+        Sequential(Hold(1.0, duration=0.02), Hold(-1.0)),
+        P,
+        t_end=0.03,
+        substeps=1,
+        fidelity=HARDWARE,
+    )
+    assert np.all(log.u_cmd[:20] == 1.0)
+    assert np.all(log.u_cmd[20:] == -1.0)
+
+
+def test_a_law_built_for_the_wrong_dt_is_refused():
+    with pytest.raises(ValueError, match="dt="):
+        run(M, NUDGED, RunController(Spy(1e-3)), P, t_end=0.01, fidelity=HARDWARE)
 
 
 def test_ideal_delivers_exactly_what_was_commanded():
@@ -100,8 +133,7 @@ def test_score_splits_by_segment():
 def test_every_registered_experiment_runs_in_both_modes():
     for exp in EXPERIMENTS.values():
         for fid in (IDEAL, HARDWARE):
-            log = run(
-                M, exp.start, exp.build(P), P, t_end=0.2, substeps=1, fidelity=fid
-            )
+            tree = exp.build(fid.control_params(P))
+            log = run(M, exp.start, tree, P, t_end=0.2, substeps=1, fidelity=fid)
             assert np.all(np.isfinite(log.s))
             exp.score(log)

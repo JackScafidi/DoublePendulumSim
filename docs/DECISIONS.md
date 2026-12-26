@@ -254,3 +254,8 @@ re-recorded: only the Hardware cases moved, Ideal is unchanged.
 
 32. **Rail friction stays at zero (`Friction.c_cart`), with the MGN12's "well under 1 N" noted on the field.** Friction is part of the plant, which is the same in Ideal and Hardware mode, and the fitter owns it.
     Pro: keeps "fidelity changes sensing and actuation, never the physics" and doesn't guess a number. Con: Hardware mode still has no rail friction until you measure it with a pull test and set it.
+
+## Hardware mode at the laptop's rate (Dec 2026)
+
+33. **Hardware mode runs the controller at 250 Hz with 2 ms from measurement to motor; the board still ticks at 1 kHz.** `Fidelity.control_every` (4) and `delay_ticks` (2) replace the old 1 kHz, one-tick timing in #8. 250 Hz is the slow end of the 250 to 500 Hz laptop plan. Build experiments with `fidelity.control_params(p)` so `p.ctrl.ts` is the controller's own period (the dashboard does), and RunController refuses a law built for another dt.
+    Pro: gains tuned here are tuned for the laptop loop, and moving the law onto the board is two numbers. Con: a steady rate, so the occasional 10 ms Windows stall isn't modelled.

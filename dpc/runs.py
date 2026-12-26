@@ -10,7 +10,8 @@ one JSON string under "meta", so a file opens with nothing but NumPy:
 
 Save from the dashboard (Save run) or from a script:
 
-    log = run(model, s0, exp.build(p), p, exp.t_max, fidelity=HARDWARE)
+    tree = exp.build(HARDWARE.control_params(p))
+    log = run(model, s0, tree, p, exp.t_max, fidelity=HARDWARE)
     save(Run.from_log(log, exp.key, "hardware", exp.score(log)))
 """
 

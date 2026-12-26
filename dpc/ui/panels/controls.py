@@ -72,7 +72,8 @@ class ExperimentPanel(QFrame):
         self.fidelity = SegmentedControl(tuple(k.capitalize() for k in FIDELITIES))
         self.fidelity.setToolTip(
             "Ideal: true state, exact commands.\n"
-            "Hardware: encoder noise, estimator, motor limits, one tick late."
+            "Hardware: encoder noise, estimator, motor limits,\n"
+            "laptop timing (250 Hz, 2 ms late)."
         )
         self.fidelity.selected.connect(
             lambda i: self.fidelity_changed.emit(FIDELITIES[i])

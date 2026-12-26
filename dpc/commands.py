@@ -297,6 +297,12 @@ class RunController(Command):
         return np.asarray(r, dtype=float)
 
     def initialize(self, rig: Rig) -> None:
+        if not math.isclose(self.controller.dt, rig.dt):
+            raise ValueError(
+                f"{self.label} was built for dt={self.controller.dt:g} s but runs "
+                f"every {rig.dt:g} s; build it with dt=p.ctrl.ts from the params "
+                "your experiment is given"
+            )
         self._t0 = rig.t
         self.controller.reset()
         self._seg = Segment(self.label, rig.t, ref=self._ref(rig).copy())

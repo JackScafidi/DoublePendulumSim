@@ -13,6 +13,7 @@ and say why in the commit.
 """
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,8 @@ from dpc.params import Params
 
 GOLDEN = Path(__file__).parent / "data" / "golden_runs.npz"
 HANGING = np.array([0.0, np.pi, np.pi, 0.0, 0.0, 0.0])
+BOARD = replace(HARDWARE, control_every=1, delay_ticks=1)
+"""Hardware with the law on the board, the timing the file was recorded at."""
 EVERY = 10
 """Keep every 10th tick: enough to catch drift, small enough to commit."""
 CHANNELS = ("s", "x_hat", "meas", "u_cmd", "a_del", "F_req")
@@ -50,8 +53,8 @@ def _runs() -> dict[str, np.ndarray]:
     model, p = build(), Params()
     cases = {
         "swing_ideal": (_swing, IDEAL, 6.0),
-        "swing_hardware": (_swing, HARDWARE, 6.0),
-        "wall_hardware": (_wall, HARDWARE, 3.0),
+        "swing_hardware": (_swing, BOARD, 6.0),
+        "wall_hardware": (_wall, BOARD, 3.0),
     }
     out = {}
     for name, (cmd, fid, t_end) in cases.items():

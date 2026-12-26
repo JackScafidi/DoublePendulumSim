@@ -26,12 +26,13 @@ The top strip holds what you choose:
   `dpc/experiments.py`. Hover an entry to see its docstring. Picking one shows
   its start state and note; nothing runs until you press Run.
 - **Ideal | Hardware.** Ideal gives the controller the true state and delivers
-  every command exactly. Hardware gives it quantised, noisy encoder angles and
-  a step-counted cart position through a finite-difference estimator, applies
-  the stepper's jerk, acceleration and speed limits, and delivers each command
-  one tick late. The plant physics is the same in both. Switching restarts the
-  loaded run. Presets live in `dpc/fidelity.py`; the Hardware numbers are
-  placeholders until the parts are chosen.
+  every command exactly. Hardware gives it quantised, noisy encoder readings of
+  both angles and the cart position through a finite-difference estimator, and
+  applies the stepper's jerk, acceleration and speed limits. It also runs the
+  controller at the laptop's pace: 250 Hz, with each command landing 2 ms late.
+  The plant physics is the same in both. Switching restarts the loaded run.
+  Presets live in `dpc/fidelity.py`; the Hardware numbers follow the proposed
+  parts, and its noise and timing are estimates until measured on the bench.
 - **Run / Stop / Restart.** Run starts the selected experiment from t = 0.
   Stop ends it and tells the running commands they were interrupted. Restart
   rebuilds the loaded experiment (fresh controllers) and runs it again.
