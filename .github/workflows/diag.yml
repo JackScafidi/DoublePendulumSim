@@ -1,0 +1,29 @@
+name: Windows 3D diagnosis
+on:
+  push:
+    branches: [diag/windows-3d]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -e ".[dev,ui]"
+      - name: Software OpenGL beside python.exe
+        shell: python
+        run: |
+          import shutil, sys, pathlib, PySide6
+          src = pathlib.Path(PySide6.__file__).parent / "opengl32sw.dll"
+          shutil.copy(src, pathlib.Path(sys.executable).parent / "opengl32.dll")
+          print("copied", src)
+      - run: python diag/probe1.py base+shot 8
+      - run: python diag/probe1.py nogl 6
+      - run: python diag/probe1.py noplots 6
+      - run: python diag/probe1.py thin 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: "*.png" }
