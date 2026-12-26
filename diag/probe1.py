@@ -81,7 +81,7 @@ def reset():
 import dpc.experiments as X
 ctx=QOpenGLContext(); ctx.create()
 sys.stdout.reconfigure(encoding="utf-8")
-print('VARIANT',os.environ.get('TREE',''),,sorted(var),'gl_ok',w.view3d.gl_ok,'dpr',w.devicePixelRatioF(),'surface',w.windowHandle().surfaceType())
+print('VARIANT',os.environ.get('TREE',''),sorted(var),'gl_ok',w.view3d.gl_ok,'dpr',w.devicePixelRatioF(),'surface',w.windowHandle().surfaceType())
 w.experiments.experiment.setCurrentIndex(list(X.EXPERIMENTS).index(exp)); w.set_fidelity(fid)
 w.speed=1.0
 def run2(): reset(); w.run()
