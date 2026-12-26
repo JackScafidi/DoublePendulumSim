@@ -14,13 +14,18 @@ Qt delivers its own queued events, repaints included, before it hands over
 mouse and keyboard input. The sim kept animating while clicks waited, which
 Windows reports as "Not Responding".
 
-| Measured with `dpc-dash --perf` | Before, 2D | Before, 3D | After, 2D | After, 3D |
+| `dpc-dash --perf` on a Windows machine | Before, 2D | Before, 3D | After, 2D | After, 3D |
 |---|---|---|---|---|
-| Frames per second | TBD | TBD | TBD | TBD |
-| Longest gap between frames (ms) | TBD | TBD | TBD | TBD |
-| Whole-window repaints per frame | TBD | TBD | TBD | TBD |
-| GUI-thread time per frame, mean (ms) | TBD | TBD | TBD | TBD |
-| Input wait, p95 / max (ms) | TBD | TBD | TBD | TBD |
+| Frames per second | 11 | 10 | 48 | 32 |
+| Whole-window repaints per frame | 4.3 | 4.0 | 1.0 | 1.0 |
+| GUI-thread time per frame, mean (ms) | 91 | 96 | 16 | 26 |
+| Input wait, p95 / max (ms) | 651 / 761 | 1185 / 9386 | 8 / 13 | 18 / 26 |
+| First switch into 3D (ms) | | 9046 | | 173 |
+
+That machine is GitHub's Windows runner, which has no graphics card and draws
+3D in software. The old version was marked "Not Responding" there, sim still
+moving. A real GPU makes the 3D rows faster, and its driver is the one thing
+these numbers can't speak for.
 
 ## What others do, and what we do
 
@@ -56,7 +61,7 @@ It opens the real window, runs the tuning demo in Hardware mode in 2D and then
 Look at three lines: **frames / second** should be near 50, **flushes / frame**
 should be near 1 (more means widgets are repainting separately), and **input
 wait** is how long the window took to answer a message. The last line says OK,
-SLOW or HUNG, and names the biggest cost when it isn't OK.
+SLOW, HUNG or NO 3D, and names the biggest cost when it's slow.
 
 ## Rules when you add to it
 
