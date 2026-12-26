@@ -126,15 +126,16 @@ def test_a_refused_windows_ping_counts_until_the_window_answers():
 
 
 def test_perf_prints_a_report_that_survives_a_windows_console(qapp, capsys):
-    assert perf.main(["--perf", "--seconds", "0.3"]) == 0
+    code = perf.main(["--perf", "--seconds", "0.3"])
     text = capsys.readouterr().out
+    assert code == ("\nNO 3D" in text)
     lines = text.splitlines()
     assert text.isascii()
     assert len(lines) < 30
     assert max(map(len, lines)) < 80
     for name in ("Python", "Qt", "PySide6", "pyqtgraph", "PyOpenGL", "input wait"):
         assert name in text
-    assert lines[-1].startswith(("OK", "SLOW", "HUNG"))
+    assert lines[-1].startswith(("OK", "SLOW", "HUNG", "NO 3D"))
 
 
 def test_the_verdict_names_the_worst_view_and_its_cost():

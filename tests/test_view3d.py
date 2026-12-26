@@ -197,7 +197,7 @@ def fake_window(view3d, monkeypatch):
     from PySide6.QtGui import QWindow
 
     class Window(GLViewMixin, QWindow):
-        failed = Signal()
+        failed = Signal(str)
         hold = False
         asked = 0
 
@@ -267,7 +267,7 @@ def test_a_driver_that_fails_later_leaves_the_note(view3d, fake_window):
 
     p = view3d.View3DPanel()
     p.show()
-    p.view.failed.emit()
+    p.view.failed.emit("driver went away")
     QApplication.processEvents()
     assert p.gl_ok is False and p.view is None
     assert "OpenGL" in p.findChild(QLabel).text()
@@ -308,6 +308,7 @@ def test_with_real_gl_the_dashboard_window_stays_raster(panel):
     QTest.qWait(300)
     assert int(stack.winId()) == handle
     assert stack.windowHandle().surfaceType() == QSurface.SurfaceType.RasterSurface
+    assert p.gl_ok, p.gl_error
     assert p.view.format().swapInterval() == 0
     assert np.ptp(p.render_image(200, 120)[..., :3]) > 100
     stack.close()

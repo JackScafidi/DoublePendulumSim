@@ -29,7 +29,6 @@ Interface the dashboard relies on:
 """
 
 import math
-import sys
 from collections import deque
 
 import numpy as np
@@ -96,23 +95,6 @@ def _gl_available() -> bool:
 
 def _reason(e: Exception) -> str:
     return " ".join(f"{type(e).__name__}: {e}".split())[:160]
-
-
-def _import_gl():
-    """pyqtgraph.opengl, with PyOpenGL's per-call error check switched off.
-
-    That check is a glGetError after every single GL call, which makes some
-    drivers wait for the GPU. The flag only counts, and only may be set, before
-    OpenGL.GL is first imported. Shader compile and link failures are still
-    raised: PyOpenGL reads those from the shader itself.
-    """
-    import OpenGL
-
-    if "OpenGL.GL" not in sys.modules:
-        OpenGL.ERROR_CHECKING = False
-    import pyqtgraph.opengl as gl
-
-    return gl
 
 
 def _new_window(parent):
@@ -279,7 +261,7 @@ class View3DPanel(QWidget):
     def _build_items(self) -> None:
         """Everything that needs no context: imports, meshes, normals. Doing
         it at startup keeps the first switch to 3D short."""
-        gl = _import_gl()
+        import pyqtgraph.opengl as gl
         from pyqtgraph.opengl import shaders
 
         if SHADER not in shaders.ShaderProgram.names:
@@ -326,7 +308,7 @@ class View3DPanel(QWidget):
 
     def _set(self, geom: RigGeometry) -> None:
         """Rebuild the part meshes, ground grid and camera for `geom`."""
-        gl = _import_gl()
+        import pyqtgraph.opengl as gl
 
         self._geom = geom
         for name in PART_COLOUR:

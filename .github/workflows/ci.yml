@@ -42,6 +42,11 @@ jobs:
   # PySide6) stands in for the driver.
   windows:
     runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: windows
+      # Left to choose, Qt loads its own opengl32sw.dll here and PyOpenGL the
+      # copy below: two libraries, and neither knows the other's context.
+      QT_OPENGL: desktop
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,6 +61,4 @@ jobs:
           dll = pathlib.Path(PySide6.__file__).parent / "opengl32sw.dll"
           shutil.copy(dll, pathlib.Path(sys.executable).parent / "opengl32.dll")
       - run: pytest -q tests/test_app.py tests/test_view3d.py tests/test_perf.py tests/test_panels.py
-        env:
-          QT_QPA_PLATFORM: windows
       - run: dpc-dash --perf

@@ -270,10 +270,8 @@ What went wrong, the numbers and the sources are in
     2D-only session never opens it. Con: no widget can be drawn on top of the
     3D view (menus and other windows are fine).
 
-35. **Vsync off for the 3D view, and PyOpenGL's per-call error check off.**
-    Pro: the window never waits for the display or the GPU between calls. Con:
-    it relies on the desktop to prevent tearing, and a bad GL call after
-    startup fails quietly.
+35. **Vsync off for the 3D view.** Pro: the window never waits for the display.
+    Con: it relies on the desktop to prevent tearing.
 
 36. **Plots thinned to the lowest and highest sample per pixel.** Bins sit on
     absolute time, so traces slide instead of shimmering, and no spike is lost.

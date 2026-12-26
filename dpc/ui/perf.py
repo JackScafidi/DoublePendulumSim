@@ -385,6 +385,8 @@ def verdict(runs: dict[str, dict], first: float | None) -> str:
         return f"{slow[name]} in {name}; biggest cost is {cost}"
     if first is not None and first > 1000:
         return f"SLOW: the first switch into 3D took {first:.0f} ms"
+    if "3D" not in runs or runs["3D"].get("no_gl"):
+        return "NO 3D: the 3D view could not start; 2D is responsive"
     return "OK: responsive in " + " and ".join(runs)
 
 
@@ -446,6 +448,7 @@ def main(argv: list[str] | None = None) -> int:
             first = switch_to_3d(dash, probe)
             if first is not None:
                 runs["3D"] = measure(dash, probe, seconds * 1.25)
+                runs["3D"]["no_gl"] = _view(dash) is None
             info = describe(dash)
             if not dash.isVisible():
                 info.append("(the window was closed early: these numbers are partial)")
@@ -453,8 +456,9 @@ def main(argv: list[str] | None = None) -> int:
             dash._timer.stop()
             dash.close()
             app.processEvents()
-    print(report(info, runs, first))
-    return 0
+    text = report(info, runs, first)
+    print(text)
+    return int("\nNO 3D" in text)  # so CI notices a 3D view that quietly gave up
 
 
 if __name__ == "__main__":
