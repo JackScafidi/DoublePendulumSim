@@ -36,3 +36,26 @@ jobs:
           path: dpc/.derivation_cache
           key: derivation-${{ hashFiles('dpc/model.py') }}
       - run: pytest -q
+
+  # The real thing: Qt's Windows platform plugin, a desktop, and an OpenGL
+  # window. The runner has no GPU, so Mesa's software OpenGL (it ships with
+  # PySide6) stands in for the driver.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev,ui]"
+      - name: Software OpenGL beside python.exe
+        shell: python
+        run: |
+          import pathlib, shutil, sys, PySide6
+          dll = pathlib.Path(PySide6.__file__).parent / "opengl32sw.dll"
+          shutil.copy(dll, pathlib.Path(sys.executable).parent / "opengl32.dll")
+      - run: pytest -q tests/test_app.py tests/test_view3d.py tests/test_perf.py tests/test_panels.py
+        env:
+          QT_QPA_PLATFORM: windows
+      - run: dpc-dash --perf
