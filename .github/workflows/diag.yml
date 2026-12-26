@@ -22,10 +22,11 @@ jobs:
           print("copied", src)
       - uses: actions/checkout@v4
         with: { ref: perf/smooth-dashboard, path: new }
-      - run: cd new; $env:PYTHONPATH="$PWD"; $env:QT_LOGGING_RULES="qt.qpa.gl*=true"; python ../diag/dbg2.py
-        continue-on-error: true
-      - run: cd new; $env:PYTHONPATH="$PWD"; pytest -q tests/test_view3d.py
-        continue-on-error: true
-        env: { QT_QPA_PLATFORM: windows }
-      - run: cd new; $env:PYTHONPATH="$PWD"; pytest -q tests/test_view3d.py -k real_gl
-        env: { QT_QPA_PLATFORM: windows }
+      - name: Before, report
+        run: copy diag\perf_old.py dpc\ui\perf.py; python -m dpc.ui.perf
+      - name: After, report
+        run: cd new; $env:PYTHONPATH="$PWD"; python -m dpc.ui.app --perf
+      - name: Before, moving mouse and an emulated 60 Hz swap wait
+        run: $env:TREE="before"; python diag/probe1.py vsync+noping 10
+      - name: After, moving mouse and an emulated 60 Hz swap wait
+        run: $env:TREE="after"; cd new; $env:PYTHONPATH="$PWD"; python ../diag/probe1.py vsync+noping 10
