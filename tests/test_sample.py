@@ -116,3 +116,64 @@ def test_clear_resets():
 def test_command_defaults():
     c = Command(kind="start")
     assert c.name == "" and c.value == 0.0
+
+
+def _mixed(i: int) -> Sample:
+    """Every field different, with truth, estimate and reference coming and
+    going -- the shapes extend() has to sort into the right columns."""
+    state = np.arange(6.0) + i
+    return Sample(
+        t=i * 1e-3,
+        th1=i + 0.1,
+        th2=i + 0.2,
+        x_count=i + 0.3,
+        a_cmd=i + 0.4,
+        a_del=i + 0.5,
+        F_req=i + 0.6,
+        tau=i + 0.7,
+        mode=f"m{i % 3}",
+        slipped=i % 2 == 0,
+        pinned=i % 5 == 0,
+        truth=None if i % 4 == 0 else state,
+        x_hat=None if i % 7 == 0 else state + 100.0,
+        ref=None if i % 3 == 0 else state + 200.0,
+    )
+
+
+def test_extend_stores_exactly_what_append_does():
+    samples = [_mixed(i) for i in range(100)]
+    one, many = SampleBuffer(capacity=4), SampleBuffer(capacity=4)
+    for s in samples:
+        one.append(s)
+    many.extend([])
+    many.extend(samples[:1])
+    many.extend(samples[1:90])  # several doublings in one go
+    many.extend(tuple(samples[90:]))
+
+    assert len(many) == 100
+    a, b = one.window(0.0, 1.0), many.window(0.0, 1.0)
+    for key in a:
+        np.testing.assert_array_equal(a[key], b[key], err_msg=key)
+    for i in (0, 1, 33, 99):
+        p, q = _at(one, i * 1e-3), _at(many, i * 1e-3)
+        assert (p.mode, p.slipped, p.pinned) == (q.mode, q.slipped, q.pinned)
+        assert (p.truth is None) == (q.truth is None)
+
+
+def test_a_new_run_shows_nothing_of_the_last_one():
+    """clear() leaves the old numbers in memory; none may be reachable."""
+    b = SampleBuffer()
+    b.extend([_mixed(i) for i in range(1, 50)])
+    b.clear()
+    assert len(b.window(0.0, 1.0)["t"]) == 0
+    b.append(_s(0.0, truth=False))
+    s = _at(b, 1.0)
+    assert (s.truth, s.x_hat, s.ref, s.mode) == (None, None, None, "idle")
+
+
+def test_a_window_is_a_view_not_a_copy():
+    """It is asked for every frame over a run of any length."""
+    b = SampleBuffer()
+    b.extend([_mixed(i) for i in range(50)])
+    w = b.window(0.01, 0.02)
+    assert all(np.shares_memory(w[k], b.window(0.0, 1.0)[k]) for k in w)

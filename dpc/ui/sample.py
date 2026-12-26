@@ -5,11 +5,16 @@ port produced the numbers. That is the point: the same struct, the same buffer
 and the same plots serve simulation today and hardware later.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from operator import attrgetter
 
 import numpy as np
 
 _CHANNELS = ("t", "th1", "th2", "x_count", "a_cmd", "a_del", "F_req", "tau")
+_NUMBERS = attrgetter(*_CHANNELS)
+_STATES = attrgetter("truth", "x_hat", "ref")
+_ABSENT = (np.nan,) * 6
 
 
 @dataclass(frozen=True)
@@ -144,12 +149,28 @@ class SampleBuffer:
         self._mode.append(s.mode)
         self._n = i + 1
 
+    def extend(self, samples: Sequence[Sample]) -> None:
+        """append() for a frame's worth: one write per channel, not per sample."""
+        if not samples:
+            return
+        lo, hi = self._n, self._n + len(samples)
+        while hi > self._cap:
+            self._grow()
+        numbers = np.array([_NUMBERS(s) for s in samples])
+        for col, values in zip(self._cols.values(), numbers.T, strict=True):
+            col[lo:hi] = values
+        states = zip(*map(_STATES, samples), strict=True)
+        for arr, rows in zip((self._truth, self._xhat, self._ref), states, strict=True):
+            arr[lo:hi] = [_ABSENT if r is None else r for r in rows]
+        self._slipped[lo:hi] = [s.slipped for s in samples]
+        self._pinned[lo:hi] = [s.pinned for s in samples]
+        self._mode.extend([s.mode for s in samples])
+        self._n = hi
+
     def clear(self) -> None:
+        """Forget the run. Nothing past _n is ever read, so nothing is wiped."""
         self._n = 0
         self._mode.clear()
-        self._truth[:] = np.nan
-        self._xhat[:] = np.nan
-        self._ref[:] = np.nan
 
     def window(self, t0: float, t1: float) -> dict[str, np.ndarray]:
         """Every channel over [t0, t1], as views a plot can draw directly."""
