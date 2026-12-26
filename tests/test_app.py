@@ -280,6 +280,13 @@ def test_the_next_frame_waits_until_this_one_is_painted(dash, qapp):
     dash._timer.stop()
 
 
+def test_a_closed_dashboard_stops_ticking(dash, qapp):
+    dash._frame()
+    dash.close()
+    qapp.sendPostedEvents(dash)
+    assert not dash._timer.isActive()
+
+
 def test_live_text_updates_only_while_its_tab_is_open(dash, monkeypatch):
     calls = []
     monkeypatch.setattr(dash.inspector, "set_live", calls.append)

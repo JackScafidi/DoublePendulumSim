@@ -118,6 +118,7 @@ class Dashboard(QMainWindow):
         self._drawn: tuple | None = None
         """What the panels show, or None to draw the next frame regardless."""
         self._over_budget = 0
+        self._closed = False
         self.compare: CompareWindow | None = None
         """Opened on first use of Compare."""
 
@@ -334,7 +335,7 @@ class Dashboard(QMainWindow):
             QCoreApplication.postEvent(self, QEvent(PAINTED), priority)
 
     def customEvent(self, event) -> None:
-        if event.type() == PAINTED:
+        if event.type() == PAINTED and not self._closed:
             spent = (time.perf_counter() - self._t_frame) * 1e3
             self._timer.start(max(GAP_MS, round(FRAME_MS - spent)))
 
@@ -426,6 +427,8 @@ class Dashboard(QMainWindow):
         return out
 
     def closeEvent(self, event) -> None:
+        self._closed = True  # or a PAINTED still on its way restarts the timer
+        self._timer.stop()
         if self.compare is not None:
             self.compare.close()
         super().closeEvent(event)

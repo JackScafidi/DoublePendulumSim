@@ -44,9 +44,6 @@ jobs:
     runs-on: windows-latest
     env:
       QT_QPA_PLATFORM: windows
-      # Left to choose, Qt loads its own opengl32sw.dll here and PyOpenGL the
-      # copy below: two libraries, and neither knows the other's context.
-      QT_OPENGL: desktop
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,5 +57,7 @@ jobs:
           import pathlib, shutil, sys, PySide6
           dll = pathlib.Path(PySide6.__file__).parent / "opengl32sw.dll"
           shutil.copy(dll, pathlib.Path(sys.executable).parent / "opengl32.dll")
-      - run: pytest -q tests/test_app.py tests/test_view3d.py tests/test_perf.py tests/test_panels.py
-      - run: dpc-dash --perf
+      # Qt and PyOpenGL each look for an OpenGL library. Importing PyOpenGL
+      # first makes both settle on the copy above.
+      - run: pytest -q -p pyqtgraph.opengl tests/test_app.py tests/test_view3d.py tests/test_perf.py tests/test_panels.py
+      - run: python -c "import pyqtgraph.opengl; from dpc.ui.perf import main; raise SystemExit(main([]))"
