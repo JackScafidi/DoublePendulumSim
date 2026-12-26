@@ -4,7 +4,7 @@ var=set(sys.argv[1].split('+')); S=float(sys.argv[2]) if len(sys.argv)>2 else 5
 exp=sys.argv[3] if len(sys.argv)>3 else 'tuning_demo'; fid=sys.argv[4] if len(sys.argv)>4 else 'hardware'
 if 'swgl' in var: os.environ['QT_OPENGL']='software'
 from PySide6.QtCore import QObject, QEvent, QCoreApplication, QTimer, Qt
-from PySide6.QtGui import QSurfaceFormat, QOpenGLContext
+from PySide6.QtGui import QSurface, QSurfaceFormat, QOpenGLContext
 from PySide6.QtWidgets import QApplication
 if 'swap0' in var:
     f=QSurfaceFormat.defaultFormat(); f.setSwapInterval(0); QSurfaceFormat.setDefaultFormat(f)
@@ -31,7 +31,10 @@ wrap(A.Dashboard,'tick','TICK')
 oe=A.Dashboard.event
 def ev(s,e):
     if e.type()!=QEvent.Type.UpdateRequest: return oe(s,e)
-    t=time.perf_counter(); r=oe(s,e); T['FLUSH (paint+compose)'].append((time.perf_counter()-t)*1e3); return r
+    t=time.perf_counter(); r=oe(s,e); 
+    if 'vsync' in var and s.windowHandle().surfaceType()==QSurface.SurfaceType.OpenGLSurface:
+        p=1/60; now=time.perf_counter(); time.sleep(p-now%p)
+    T['FLUSH (paint+compose)'].append((time.perf_counter()-t)*1e3); return r
 A.Dashboard.event=ev
 class Ping(QEvent):
     def __init__(s): super().__init__(QEvent.Type.User); s.t=time.perf_counter()
@@ -56,13 +59,15 @@ def win():
     u.IsHungAppWindow.argtypes=[W.HWND]; u.SendMessageTimeoutW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM,W.UINT,W.UINT,ctypes.POINTER(ctypes.c_size_t)]
     r=W.RECT(); i=0
     while not stop:
-        hung.append(bool(u.IsHungAppWindow(h)))
         t=time.perf_counter(); res=ctypes.c_size_t(); ok=u.SendMessageTimeoutW(h,0,0,0,2,3000,ctypes.byref(res)); smt.append((time.perf_counter()-t)*1e3)
         u.GetWindowRect(h,ctypes.byref(r)); i+=1; u.SetCursorPos(r.left+200+(i%50)*4,r.top+300)
         time.sleep(.015)
+def hang():
+    import ctypes; u=ctypes.WinDLL('user32'); u.IsHungAppWindow.argtypes=[ctypes.c_void_p]
+    while not stop: hung.append(bool(u.IsHungAppWindow(int(hwnd)))); time.sleep(.1)
 hwnd=w.winId()
-threading.Thread(target=pinger,daemon=True).start()
-if sys.platform=='win32': threading.Thread(target=win,daemon=True).start()
+if 'noping' not in var: threading.Thread(target=pinger,daemon=True).start()
+if sys.platform=='win32': threading.Thread(target=hang,daemon=True).start(); threading.Thread(target=win,daemon=True).start()
 def rep(name,secs):
     lag=Rx.lag or [0]; n=max(1,len(T['TICK']))
     print(f'== {name}: {len(T["TICK"])/secs:.1f} fps; loop lag ms p50 {st.median(lag):.1f} p95 {sorted(lag)[int(.95*len(lag))]:.1f} max {max(lag):.1f}; flushes/tick {len(T["FLUSH (paint+compose)"])/n:.2f} play {w.play_head:.1f}')

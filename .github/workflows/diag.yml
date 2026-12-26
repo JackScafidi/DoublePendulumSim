@@ -20,10 +20,9 @@ jobs:
           src = pathlib.Path(PySide6.__file__).parent / "opengl32sw.dll"
           shutil.copy(src, pathlib.Path(sys.executable).parent / "opengl32.dll")
           print("copied", src)
-      - run: python diag/probe1.py base+shot 8
-      - run: python diag/probe1.py nogl 6
-      - run: python diag/probe1.py noplots 6
-      - run: python diag/probe1.py thin 6
+      - run: python diag/probe1.py noping 12
+      - run: python diag/probe1.py vsync+noping 12
+      - run: python diag/probe1.py vsync+noping+noplots 12
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: "*.png" }
