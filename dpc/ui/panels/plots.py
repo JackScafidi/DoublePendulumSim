@@ -8,7 +8,9 @@ design against, and both against the ends of the rail they have to live
 within.
 
 Curves are created once and updated with setData. Recreating them per frame
-allocates on every repaint, which is what makes a live plot stutter.
+allocates on every repaint, which is what makes a live plot stutter. They are
+thinned to the pixels available (decimate.py), stroked the cheap way (_Trace),
+and each plot repaints once per redraw, so four plots cost one window flush.
 
 The four share one time axis: x is linked and only the bottom plot labels it.
 The chrome is ours, not pyqtgraph's: each plot has one header row (title, key,
@@ -19,11 +21,21 @@ plot would sit exactly on the end of the trace, the part you are watching.
 
 import numpy as np
 import pyqtgraph as pg
+from pyqtgraph.Qt.internals import PrimitiveArray
+from PySide6.QtCore import QLineF, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QGraphicsView,
+    QHBoxLayout,
+    QLabel,
+    QVBoxLayout,
+    QWidget,
+)
 
 from dpc.params import Params
 from dpc.ui import theme as T
+from dpc.ui.decimate import bins, extremes
 
 pg.setConfigOption("background", T.PANEL)
 pg.setConfigOption("foreground", T.TEXT_3)
@@ -33,8 +45,13 @@ DASH = [4, 3]
 """The dash pattern every non-solid trace and every limit line uses, so a
 legend swatch can be drawn with the trace's own pen and still be one mark."""
 
+DEG = 180.0 / np.pi
+_NONE = np.empty(0)
 
-def _pen(colour: str, width: float = T.TRACE_W, dash: bool = False, alpha: int = 255):
+
+def _pen(
+    colour: str | QColor, width: float = T.TRACE_W, dash: bool = False, alpha: int = 255
+):
     c = QColor(colour)
     c.setAlpha(alpha)
     pen = pg.mkPen(c, width=width)
@@ -107,6 +124,111 @@ class PlotHead(QWidget):
         self.labels[index].setText(text)
 
 
+def _dashes(x: np.ndarray, y: np.ndarray, start: float):
+    """Cut a polyline in pixels where the DASH pattern turns on and off.
+
+    `start` is how far into the pattern the first point falls. Returns the
+    polyline with the cuts added, which of its segments are drawn, and the
+    distance walked to each original point, which gives the next `start`.
+    """
+    # The square caps of the pen this stands in for lengthen each dash by its
+    # width; the thin line that draws it adds a pixel of its own.
+    on, period = (DASH[0] + 1) * T.TRACE_W - 1.0, sum(DASH) * T.TRACE_W
+    walk = np.zeros(len(x))
+    np.cumsum(np.nan_to_num(np.hypot(np.diff(x), np.diff(y))), out=walk[1:])
+    a = np.arange(0.0, start + walk[-1], period) - start
+    cuts = np.concatenate((a, a + on))
+    cuts = cuts[(cuts > 0.0) & (cuts < walk[-1])]
+    s = np.concatenate((walk, cuts))
+    order = np.argsort(s, kind="stable")
+    s = s[order]
+    x = np.concatenate((x, np.interp(cuts, walk, x)))[order]
+    y = np.concatenate((y, np.interp(cuts, walk, y)))[order]
+    return x, y, ((s[1:] + s[:-1]) / 2.0 + start) % period < on, walk
+
+
+class _Trace(pg.PlotCurveItem):
+    """A curve that costs a tenth as much to draw and looks the same.
+
+    Qt outlines and fills any stroke wider than one pixel, which is
+    milliseconds a trace and a hundred of them on a noisy one. At one pixel it
+    has a direct line drawer. So a 1.6 px trace is two 1 px lines set 0.3 px
+    either side of the data.
+    """
+
+    def __init__(self, colour: str, dash: bool = False, alpha: int = 255):
+        super().__init__(pen=_pen(colour, dash=dash, alpha=alpha))
+        self._dash = dash
+        # Overlapping lines would add up if see-through, so a faint trace is
+        # mixed with the background instead and goes under the solid ones:
+        # over its own colour it never showed anyway.
+        a, ink, paper = alpha / 255, QColor(colour), QColor(T.PANEL)
+        mix = zip(ink.getRgb()[:3], paper.getRgb()[:3], strict=True)
+        self._fine = _pen(QColor(*(round(a * i + (1 - a) * p) for i, p in mix)), 1.0)
+        self.setZValue(-1 if alpha < 255 else 0)
+        self._pair = PrimitiveArray(QLineF, 4)
+        self._built: np.ndarray | None = None
+        self._scale = (0.0, 0.0)
+        self._phase = 0.0
+        self._walk: tuple[np.ndarray, np.ndarray] | None = None
+
+    def _build(self, sx: float, sy: float) -> None:
+        t = self.xData
+        x, y = t * sx, self.yData * sy
+        # Every segment has end caps, so very short ones only thicken the line:
+        # drop a point that shares a two-pixel column with the one before
+        # it and is not visibly away from it.
+        near = np.hypot(np.diff(x), np.diff(y)) < 0.75
+        near &= np.diff(np.floor(x / 2.0)) == 0.0
+        far = np.append(True, ~near)
+        far[-1] = True
+        t, x, y = t[far], x[far], y[far]
+        if self._dash:
+            # Carry the pattern on from where the window's new left edge fell
+            # in the last one, so dashes ride along with the trace.
+            if self._walk is not None and self._walk[0][0] <= t[0]:
+                self._phase += np.interp(t[0], *self._walk)
+            self._phase %= sum(DASH) * T.TRACE_W
+            x, y, on, walk = _dashes(x, y, self._phase)
+            self._walk = (t, walk)
+        dx, dy = np.diff(x), np.diff(y)
+        run = np.hypot(dx, dy)
+        keep = run > 0.0  # also drops every segment that touches a NaN
+        if self._dash:
+            keep &= on
+        dx, dy, run = dx[keep], dy[keep], run[keep]
+        # Qt's thin line is one pixel tall, or wide if it is steep, whatever its
+        # slope. So the pair is set apart along that same axis, and further on
+        # a slant, but never so far that daylight shows between them.
+        steep = np.abs(dy) > np.abs(dx)
+        slant = run / np.where(steep, np.abs(dy), np.abs(dx))
+        gap = np.minimum((T.TRACE_W * slant - 1.0) / 2.0, 0.5)
+        nx, ny = gap * steep, gap * ~steep
+        x, y = x[:-1][keep], y[:-1][keep]
+        n = len(x)
+        self._pair.resize(2 * n)
+        out = self._pair.ndarray()  # x0, y0, x1, y1, a row a line
+        ends = np.stack((x, y, x + dx, y + dy), axis=1)
+        apart = np.stack((nx, ny, nx, ny), axis=1)
+        out[:n], out[n:] = ends + apart, ends - apart
+        out /= (sx, sy, sx, sy)
+
+    def paint(self, p, opt, widget) -> None:
+        if self.xData is None or len(self.xData) < 2:
+            return
+        # Device pixels, because that is what a cosmetic pen is measured in.
+        m = p.deviceTransform()
+        scale = (m.m11(), m.m22())
+        if 0.0 in scale:
+            return
+        if self._built is not self.yData or self._scale != scale:
+            self._build(*scale)
+            self._built, self._scale = self.yData, scale
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(self._fine)
+        p.drawLines(*self._pair.drawargs())
+
+
 class _Plot(pg.PlotWidget):
     """One plot with the project's chrome already applied."""
 
@@ -114,6 +236,7 @@ class _Plot(pg.PlotWidget):
         super().__init__()
         mono = T.fonts()[1]
         self._lim: float | None = None
+        self._span = 0.0
         self._peak = 0.0
         """The largest magnitude seen since the run began, expand-only.
 
@@ -183,7 +306,9 @@ class _Plot(pg.PlotWidget):
             return
         self._peak = max(self._peak, abs(peak))
         span = max(self._lim, self._peak) * T.LIMIT_HEADROOM
-        self._vb.setYRange(-span, span, padding=0)
+        if span != self._span:
+            self._span = span
+            self._vb.setYRange(-span, span, padding=0)
 
 
 def _peak(values) -> float:
@@ -195,8 +320,15 @@ def _peak(values) -> float:
 
 def _differs(a: np.ndarray, b: np.ndarray) -> bool:
     d = np.abs(a[:, :3] - b[:, :3])
-    d = d[np.isfinite(d)]
-    return bool(d.size) and float(d.max()) > 1e-9
+    return bool(((d > 1e-9) & (d < np.inf)).any())
+
+
+def _set(curve: _Trace, t=_NONE, y=_NONE) -> bool:
+    """Give a curve its data. False if it was empty and stays so."""
+    if len(t) == 0 and (curve.xData is None or len(curve.xData) == 0):
+        return False
+    curve.setData(t, y)
+    return True
 
 
 class PlotPanel(QFrame):
@@ -214,6 +346,12 @@ class PlotPanel(QFrame):
         self.cart = _Plot()
         self.accel = _Plot()
         self.torque = _Plot()
+        self.plots = (self.torque, self.angles, self.cart, self.accel)
+        self._curves: list[_Trace] = []
+        self._shown: tuple | None = None
+        """What redraw last drew, so the same window twice costs nothing."""
+        self._bin = 0.0
+        """s of the window each thinning bin covers, about a pixel."""
 
         # Two or more series are never distinguished by colour alone, and a
         # threshold is a series as far as the key is concerned.
@@ -266,25 +404,67 @@ class PlotPanel(QFrame):
                 plot.setXLink(self.torque)
                 plot.hideAxis("bottom")
 
-        self.c_th1 = self.angles.plot(pen=_pen(T.TH1))
-        self.c_th2 = self.angles.plot(pen=_pen(T.TH2))
-        self.c_th1_hat = self.angles.plot(pen=_pen(T.TH1, dash=True, alpha=T.EST_ALPHA))
-        self.c_th2_hat = self.angles.plot(pen=_pen(T.TH2, dash=True, alpha=T.EST_ALPHA))
+        self.c_th1 = self._trace(self.angles, T.TH1)
+        self.c_th2 = self._trace(self.angles, T.TH2)
+        self.c_th1_hat = self._trace(self.angles, T.TH1, True, T.EST_ALPHA)
+        self.c_th2_hat = self._trace(self.angles, T.TH2, True, T.EST_ALPHA)
 
-        self.c_xtrue = self.cart.plot(pen=_pen(T.X_TRUE))
-        self.c_xhat = self.cart.plot(pen=_pen(T.X_TRUE, dash=True, alpha=T.EST_ALPHA))
-        self.c_xcount = self.cart.plot(pen=_pen(T.X_COUNT, dash=True))
+        self.c_xtrue = self._trace(self.cart, T.X_TRUE)
+        self.c_xhat = self._trace(self.cart, T.X_TRUE, True, T.EST_ALPHA)
+        self.c_xcount = self._trace(self.cart, T.X_COUNT, True)
         self.l_xpos = self.cart.limit_line()
         self.l_xneg = self.cart.limit_line()
 
-        self.c_acmd = self.accel.plot(pen=_pen(T.A_CMD))
-        self.c_adel = self.accel.plot(pen=_pen(T.A_DEL))
+        self.c_acmd = self._trace(self.accel, T.A_CMD)
+        self.c_adel = self._trace(self.accel, T.A_DEL)
         self.l_amax = self.accel.limit_line()
         self.l_amin = self.accel.limit_line()
 
-        self.c_tau = self.torque.plot(pen=_pen(T.TAU))
+        self.c_tau = self._trace(self.torque, T.TAU)
         self.l_taup = self.torque.limit_line()
         self.l_taum = self.torque.limit_line()
+
+        # Left to itself a plot repaints for every item that changes, and a
+        # shared time axis has the four of them set each other off: ten window
+        # flushes a frame. So they are told never to, and _show asks once.
+        # A resize is the one change that does not start here. Its layout
+        # lands in several steps, so the repaint waits for the last of them.
+        self._settle = QTimer(self, singleShot=True, interval=0)
+        self._settle.timeout.connect(self._show)
+        for plot in self.plots:
+            plot.setViewportUpdateMode(
+                QGraphicsView.ViewportUpdateMode.NoViewportUpdate
+            )
+            plot._vb.sigResized.connect(self._on_resized)
+
+    def _on_resized(self) -> None:
+        self._settle.start()
+
+    def _trace(self, plot: _Plot, *style) -> _Trace:
+        curve = _Trace(*style)
+        plot.addItem(curve)
+        self._curves.append(curve)
+        return curve
+
+    def _show(self) -> None:
+        """Frame the data and repaint each plot once.
+
+        The two ranges nobody else sets are set here, the shared time axis and
+        the angles, not left to pyqtgraph's auto-range: that runs inside the
+        paint, so it moves the axis of plots that have already been painted.
+        """
+        if self._shown is not None:
+            self.torque._vb.setXRange(*self._shown[1:3])
+            ends = [
+                b
+                for c in (self.c_th1, self.c_th2, self.c_th1_hat, self.c_th2_hat)
+                for b in c.dataBounds(1)
+                if b is not None and np.isfinite(b)
+            ]
+            if ends:
+                self.angles._vb.setYRange(min(ends), max(ends))
+        for plot in self.plots:
+            plot.viewport().update()
 
     def set_limits(self, p: Params) -> None:
         """The threshold lines. Set on run rather than per frame -- they only
@@ -306,63 +486,74 @@ class PlotPanel(QFrame):
         self.key_cart.set_text(3, f"rail ±{p.x_lim * 1e3:.0f} mm")
         self.key_accel.set_text(2, f"a_max ±{p.drive.a_max:g}")
         self.key_torque.set_text(1, f"budget ±{tau_mnm:.0f}")
+        self._show()
 
     def clear_traces(self) -> None:
-        for curve in (
-            self.c_th1,
-            self.c_th2,
-            self.c_th1_hat,
-            self.c_th2_hat,
-            self.c_xtrue,
-            self.c_xhat,
-            self.c_xcount,
-            self.c_acmd,
-            self.c_adel,
-            self.c_tau,
-        ):
-            curve.setData([], [])
+        self._shown = None
         for plot in (self.cart, self.accel, self.torque):
             plot.reset_peak()
+        if any([_set(curve) for curve in self._curves]):
+            self._show()
+
+    def _starts(self, t: np.ndarray, px: float) -> np.ndarray | None:
+        """Where the thinning bins start, one bin a pixel.
+
+        The bin width only follows the window when it is off by more than a
+        few percent. The span of a sliding window wobbles by a sample, and
+        re-cutting every bin for that would make the trace shimmer.
+        """
+        width = (t[-1] - t[0]) / px
+        if abs(width - self._bin) > 0.03 * self._bin:
+            self._bin = width
+        return bins(t, self._bin)
 
     def redraw(self, w: dict) -> None:
         t = w["t"]
         if len(t) == 0:
             self.clear_traces()
             return
+        view = self.torque.viewport()
+        px = max(1.0, view.width() * view.devicePixelRatioF())
+        shown = (len(t), t[0], t[-1], px)
+        if shown == self._shown:
+            return
+        self._shown = shown
+        starts = self._starts(t, px)
+
+        def put(curve: _Trace, y: np.ndarray, scale: float = 1.0) -> float:
+            """Draw one channel; returns its peak, which thinning keeps."""
+            i = extremes(y, starts)
+            y = y[i] * scale
+            _set(curve, t[i], y)
+            return _peak(y)
 
         truth, x_hat = w["truth"], w["x_hat"]
         # All-NaN truth means real hardware: no true state exists, so the
         # solid traces fall back to the measurement and the estimate is the
         # only other thing to show.
         has_truth = truth.size and not np.isnan(truth[:, 0]).all()
+        x_peak = put(self.c_xcount, w["x_count"])
         if has_truth:
-            self.c_th1.setData(t, np.degrees(truth[:, 1]))
-            self.c_th2.setData(t, np.degrees(truth[:, 2]))
-            self.c_xtrue.setData(t, truth[:, 0])
+            put(self.c_th1, truth[:, 1], DEG)
+            put(self.c_th2, truth[:, 2], DEG)
+            x_peak = max(x_peak, put(self.c_xtrue, truth[:, 0]))
         else:
-            self.c_th1.setData(t, np.degrees(w["th1"]))
-            self.c_th2.setData(t, np.degrees(w["th2"]))
-            self.c_xtrue.setData([], [])
+            put(self.c_th1, w["th1"], DEG)
+            put(self.c_th2, w["th2"], DEG)
+            _set(self.c_xtrue)
 
         # The estimate only earns a trace when it differs from truth, which
         # is the hardware toggle; under Ideal it would sit exactly on top.
         if has_truth and _differs(x_hat, truth):
-            self.c_th1_hat.setData(t, np.degrees(x_hat[:, 1]))
-            self.c_th2_hat.setData(t, np.degrees(x_hat[:, 2]))
-            self.c_xhat.setData(t, x_hat[:, 0])
+            put(self.c_th1_hat, x_hat[:, 1], DEG)
+            put(self.c_th2_hat, x_hat[:, 2], DEG)
+            put(self.c_xhat, x_hat[:, 0])
         else:
             for c in (self.c_th1_hat, self.c_th2_hat, self.c_xhat):
-                c.setData([], [])
-        self.c_xcount.setData(t, w["x_count"])
-
-        self.c_acmd.setData(t, w["a_cmd"])
-        self.c_adel.setData(t, w["a_del"])
-        tau = w["tau"] * 1e3
-        self.c_tau.setData(t, tau)
+                _set(c)
 
         # The limit frames the axis; the data is only allowed to widen it.
-        self.cart.fit(
-            max(_peak(w["x_count"]), _peak(truth[:, 0]) if truth.size else 0.0)
-        )
-        self.accel.fit(max(_peak(w["a_cmd"]), _peak(w["a_del"])))
-        self.torque.fit(_peak(tau))
+        self.cart.fit(x_peak)
+        self.accel.fit(max(put(self.c_acmd, w["a_cmd"]), put(self.c_adel, w["a_del"])))
+        self.torque.fit(put(self.c_tau, w["tau"], 1e3))
+        self._show()

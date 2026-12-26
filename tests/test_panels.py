@@ -7,21 +7,23 @@ names the limit it is standing next to.
 """
 
 import os
+from dataclasses import replace
 
+import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
 pytest.importorskip("pyqtgraph")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF  # noqa: E402
+from PySide6.QtCore import QEvent, QPointF  # noqa: E402
 from PySide6.QtGui import QPainter, QPixmap  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMainWindow  # noqa: E402
 
 from dpc.params import Params  # noqa: E402
 from dpc.ui import theme as T  # noqa: E402
 from dpc.ui.panels.animation import PAD_X, PAD_Y, AnimationPanel  # noqa: E402
-from dpc.ui.panels.plots import PlotPanel  # noqa: E402
+from dpc.ui.panels.plots import PlotPanel, _Trace  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -123,3 +125,163 @@ def test_the_y_range_never_shrinks_back_inside_a_run(qapp):
     plots.clear_traces()  # a new run starts a new envelope
     accel.fit(0.5)
     assert accel._vb.viewRange()[1][1] == pytest.approx(settled)
+
+
+# -- what a redraw costs, and that nothing goes stale -----------------------
+
+
+class _Window(QMainWindow):
+    """Counts how often the window is flushed to the screen."""
+
+    flushes = 0
+
+    def event(self, e):
+        self.flushes += e.type() == QEvent.Type.UpdateRequest
+        return super().event(e)
+
+
+def _data(t0: float, t1: float, noise: float = 0.01) -> dict:
+    t = np.arange(round(t0 * 1000), round(t1 * 1000)) * 1e-3
+    truth = np.outer(np.sin(3.0 * t), [0.1, 1.0, 1.5, 0.0, 0.0, 0.0])
+    return {
+        "t": t,
+        "truth": truth,
+        "x_hat": truth + noise * np.sin(400.0 * t)[:, None],
+        "th1": truth[:, 1],
+        "th2": truth[:, 2],
+        "x_count": truth[:, 0],
+        "a_cmd": 2.0 * np.sin(3.0 * t),
+        "a_del": 2.0 * np.sin(3.0 * t - 0.1),
+        "tau": 0.01 * np.cos(3.0 * t),
+    }
+
+
+@pytest.fixture
+def shown(qapp):
+    """A panel in a real window with a full 6 s drawn and settled."""
+    w = _Window()
+    p = PlotPanel()
+    w.setCentralWidget(p)
+    w.resize(700, 850)
+    w.show()
+    p.set_limits(Params())
+    p.redraw(_data(0.0, 6.0))
+    for _ in range(5):
+        qapp.processEvents()
+    w.flushes = 0
+    yield w, p, lambda: [qapp.processEvents() for _ in range(5)]
+    w.close()
+
+
+def test_a_redraw_is_one_window_flush(shown):
+    """Four plots on a linked axis used to set each other off for ten."""
+    w, p, settle = shown
+    for i in range(1, 6):
+        p.redraw(_data(0.05 * i, 6.0 + 0.05 * i))
+        settle()
+        assert w.flushes == i
+
+
+def test_the_same_window_again_repaints_nothing(shown):
+    w, p, settle = shown
+    for _ in range(3):
+        p.redraw(_data(0.0, 6.0))
+        settle()
+    assert w.flushes == 0
+
+
+def test_clear_and_new_limits_show_without_a_redraw(shown):
+    w, p, settle = shown
+    before = p.accel.grab().toImage()
+    tighter = replace(Params().drive, a_max=5.0)
+    p.set_limits(replace(Params(), drive=tighter))
+    settle()
+    assert w.flushes >= 1  # the key's text changes too, and lays out again
+    limits = p.accel.grab().toImage()
+    assert limits != before
+
+    w.flushes = 0
+    p.clear_traces()
+    settle()
+    assert w.flushes == 1
+    assert p.accel.grab().toImage() != limits
+
+    p.clear_traces()  # an idle dashboard does this every tick
+    settle()
+    assert w.flushes == 1
+
+    p.redraw(_data(0.0, 6.0))  # the same window, but it is no longer drawn
+    settle()
+    assert w.flushes == 2
+    assert len(p.c_tau.xData)
+
+
+def test_the_four_time_axes_agree_after_a_redraw_and_a_resize(shown):
+    w, p, settle = shown
+    p.redraw(_data(2.0, 8.0))
+    w.resize(900, 700)
+    settle()
+    p.redraw(_data(2.1, 8.1))
+    lo, hi = p.torque._vb.viewRange()[0]
+    assert lo < 2.1 and hi > 8.09
+    for plot in (p.angles, p.cart, p.accel):
+        assert plot._vb.viewRange()[0] == pytest.approx([lo, hi], abs=1e-6)
+
+
+def test_a_big_jump_is_framed_right_in_one_redraw(shown):
+    """Scrubbing while paused draws once, so once has to be enough."""
+    w, p, settle = shown
+    p.redraw(_data(0.0, 0.05))
+    first = [plot._vb.viewRange() for plot in p.plots]
+    settle()
+    assert w.flushes == 1
+    assert [plot._vb.viewRange() for plot in p.plots] == first
+    lo, hi = first[0][0]
+    assert -0.01 < lo < 0.0 and 0.049 < hi < 0.06
+
+
+def test_a_full_window_is_thinned_but_keeps_its_spike(shown):
+    _, p, _ = shown
+    w = _data(1.0, 7.0)
+    w["a_del"][3210] = 33.0
+    p.redraw(w)
+    assert len(p.c_adel.xData) <= 2 * p.accel.width() + 4
+    assert p.c_adel.yData.max() == 33.0
+    assert p.accel._vb.viewRange()[1][1] == pytest.approx(33.0 * T.LIMIT_HEADROOM)
+
+
+def test_dashes_ride_along_with_the_trace(qapp):
+    """The pattern is anchored to the data, not to the window's left edge."""
+
+    def edges(t0):
+        t = np.arange(t0, t0 + 600.0)
+        curve.setData(t, np.zeros(600))
+        curve._build(1.0, 1.0)
+        a = curve._pair.ndarray()
+        a = a[: len(a) // 2]
+        cut = np.flatnonzero(a[1:, 0] - a[:-1, 2] > 0.5)
+        return a[cut, 2]
+
+    curve = _Trace(T.TH1, dash=True)
+    first = edges(1000.0)
+    moved = edges(1033.0)
+    first, moved = first[first > 1050.0], moved[moved < 1590.0]
+    assert len(first) > 40
+    np.testing.assert_allclose(first, moved[-len(first) :], atol=1e-6)
+
+
+def test_a_gap_in_the_data_is_a_gap_in_the_trace(qapp):
+    for dash in (False, True):
+        curve = _Trace(T.TH1, dash=dash)
+        t = np.arange(300.0)
+        y = np.zeros(300)
+        y[100:200] = np.nan
+        curve.setData(t, y)
+        curve._build(1.0, 1.0)
+        a = curve._pair.ndarray()
+        assert np.isfinite(a).all()
+        assert not ((a[:, 2] > 100.0) & (a[:, 0] < 199.0)).any()
+
+        curve.setData(t, np.full(300, np.nan))
+        curve._build(1.0, 1.0)
+        assert len(curve._pair.ndarray()) == 0
